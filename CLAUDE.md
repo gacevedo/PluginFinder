@@ -16,7 +16,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 ## Build
 - The Xcode project is generated: edit `project.yml`, then run `xcodegen generate`. Never edit or
   commit `PluginFinder.xcodeproj`.
-- Test: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
+- `make test` runs the tests; `make run` builds, quits any running copy and launches the app.
+  Both regenerate the project first. Underlying test command: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
 - Swift 6 with MainActor default isolation. Mark pure model/scanning/search types `nonisolated`
   and keep them free of UI so they can be tested and run off the main actor.
 - Tests use Swift Testing. Scanners take their root folders as parameters so tests use fixture bundles.

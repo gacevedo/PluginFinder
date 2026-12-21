@@ -27,6 +27,7 @@ struct PluginSearchTests {
 
     @Test func ignoresPunctuationAndCase() {
         #expect(PluginSearch.results(for: "proq", in: library).map(\.name) == ["Pro-Q 3"])
+        #expect(PluginSearch.results(for: "Pro-Q", in: library).map(\.name) == ["Pro-Q 3"])
         #expect(PluginSearch.results(for: "cla76", in: library).map(\.name) == ["CLA-76"])
     }
 

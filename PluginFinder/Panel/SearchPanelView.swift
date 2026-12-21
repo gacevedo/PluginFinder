@@ -6,10 +6,8 @@ struct SearchPanelView: View {
     @Bindable var state: PanelState
     let close: () -> Void
 
-    @FocusState private var searchFocused: Bool
-
     private var results: [Plugin] {
-        PluginSearch.results(for: state.query, in: store.plugins)
+        PluginSearch.results(for: state.query, in: store.plugins, limit: .max)
     }
 
     var body: some View {
@@ -23,9 +21,8 @@ struct SearchPanelView: View {
         }
         .frame(minWidth: 480, minHeight: 280)
         .background(.regularMaterial)
-        .onAppear { searchFocused = true }
-        .onChange(of: state.openCount) { searchFocused = true }
         .onChange(of: state.query) { state.selection = 0 }
+        .onChange(of: store.plugins) { state.selection = min(state.selection, max(results.count - 1, 0)) }
         .onExitCommand(perform: close)
     }
 
@@ -39,7 +36,6 @@ struct SearchPanelView: View {
             TextField("Search your plugins…", text: $state.query)
                 .textFieldStyle(.plain)
                 .font(.title2)
-                .focused($searchFocused)
                 .onKeyPress(.downArrow) { move(1, in: results) }
                 .onKeyPress(.upArrow) { move(-1, in: results) }
                 .onKeyPress(keys: [.return]) { press in
@@ -71,9 +67,10 @@ struct SearchPanelView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
+                        // Rows are identified by plugin id only. An extra `.id(index)` here would
+                        // replace that identity, and the lazy stack would keep showing stale rows.
                         ForEach(Array(results.enumerated()), id: \.element.id) { index, plugin in
                             PluginRow(plugin: plugin, isSelected: index == state.selection)
-                                .id(index)
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) { copyName(plugin) }
                                 .onTapGesture { state.selection = index }
@@ -82,7 +79,11 @@ struct SearchPanelView: View {
                     .padding(6)
                 }
                 .onChange(of: state.selection) { _, index in
-                    proxy.scrollTo(index)
+                    if results.indices.contains(index) { proxy.scrollTo(results[index].id) }
+                }
+                // A new query starts at the top, even when the selection was already 0.
+                .onChange(of: state.query) {
+                    if let first = results.first { proxy.scrollTo(first.id, anchor: .top) }
                 }
             }
         }

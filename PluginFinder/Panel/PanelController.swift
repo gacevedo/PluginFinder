@@ -6,8 +6,6 @@ import SwiftUI
 final class PanelState {
     var query = ""
     var selection = 0
-    /// Changes each time the panel opens, so the view can refocus the search field.
-    var openCount = 0
 }
 
 /// Shows and hides the search panel over whatever app is in front.
@@ -29,9 +27,12 @@ final class PanelController {
     func show() {
         state.query = ""
         state.selection = 0
-        state.openCount += 1
-        position(panel)
+        position(panel) // creates the panel and its view on first use
         panel.makeKeyAndOrderFront(nil)
+        // Focus the search field through AppKit. SwiftUI's @FocusState request was dropped on the
+        // first open when show() ran from the Carbon hot key handler, leaving the panel itself as
+        // first responder: typing just beeped until the panel was reopened.
+        panel.focusSearchField()
     }
 
     func hide() {
