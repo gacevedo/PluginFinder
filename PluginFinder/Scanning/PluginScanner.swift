@@ -3,9 +3,11 @@ import Foundation
 /// Runs every scanner and merges the results. Synchronous and slow-ish: call it off the main actor.
 nonisolated struct PluginScanner: Sendable {
     var bundleRoots: [BundleScanner.Root] = BundleScanner.defaultRoots()
+    var presets = PresetScanner()
 
     func scan() -> [Plugin] {
-        PluginMerger.merge(AudioUnitScanner().scan() + BundleScanner(roots: bundleRoots).scan())
+        let merged = PluginMerger.merge(AudioUnitScanner().scan() + BundleScanner(roots: bundleRoots).scan())
+        return presets.attach(to: merged)
     }
 
     /// Folders whose changes should trigger a rescan (FSEvents watches them recursively).

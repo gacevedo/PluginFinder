@@ -1,0 +1,197 @@
+import Foundation
+import Testing
+@testable import PluginFinder
+
+private func plugin(_ name: String, vendor: String? = nil, tags: [String] = [], kind: PluginKind? = .effect) -> Plugin {
+    Plugin(id: name, name: name, vendor: vendor, version: nil, formats: [.au], tags: tags, kind: kind, locations: [])
+}
+
+private func knowledge(_ json: String) throws -> KnowledgeBase {
+    try JSONDecoder().decode(KnowledgeBase.self, from: Data(json.utf8))
+}
+
+private let fixture = """
+{
+  "hardware": [
+    { "name": "Teletronix LA-2A", "match": ["LA-2"], "categories": ["compressor"], "character": ["opto", "tube"] },
+    { "name": "Ibanez Tube Screamer", "match": ["Tube Screamer"], "categories": ["saturation"] },
+    { "name": "SSL console", "match": ["SSL"], "character": ["console"], "unit": false }
+  ],
+  "plugins": [
+    { "vendor": "FabFilter", "names": ["Pro-Q"], "categories": ["eq"], "character": ["clean"] },
+    { "vendor": "Waves", "names": ["CLA-2A"], "categories": ["compressor"], "emulates": ["Teletronix LA-2A"] },
+    { "vendor": "Neural DSP", "categories": ["amp"] }
+  ]
+}
+"""
+
+struct NameWordsTests {
+    @Test func splitsPunctuationCamelCaseAndDigits() {
+        #expect(NameWords.words("LA-2A") == ["la", "2", "a"])
+        #expect(NameWords.words("LA2A") == ["la", "2", "a"])
+        #expect(NameWords.words("AUGraphicEQ") == ["au", "graphic", "eq"])
+        #expect(NameWords.words("Nectar 5 DeEsser") == ["nectar", "5", "de", "esser"])
+        #expect(NameWords.words("1176LN Rev E") == ["1176", "ln", "rev", "e"])
+        #expect(NameWords.words("bx_saturator V2") == ["bx", "saturator", "v", "2"])
+        #expect(NameWords.words("Équilibre") == ["equilibre"])
+    }
+
+    @Test func coreNameDropsPlatformPrefixAndLayoutSuffix() {
+        #expect(NameWords.coreName("UAD Pultec EQP-1A") == "Pultec EQP-1A")
+        #expect(NameWords.coreName("UADx 1176 FET Compressor") == "1176 FET Compressor")
+        #expect(NameWords.coreName("CLA-76 (m->s)") == "CLA-76")
+        #expect(NameWords.coreName("Pro-Q 4") == "Pro-Q 4")
+    }
+
+    @Test func phrasesMatchWholeWordsOrMarkedPrefixes() {
+        let words = NameWords.words("RX 12 De-ess")
+        #expect(NamePhrase("de ess*").range(in: words) == 2..<4)
+        #expect(NamePhrase("de ess").range(in: words) == 2..<4)
+        #expect(NamePhrase("de esser").range(in: words) == nil)
+        #expect(NamePhrase("eq").range(in: NameWords.words("Equinox")) == nil)
+    }
+}
+
+struct PluginClassifierTests {
+    @Test func knowledgeBaseEntryMatchesNameWithVersion() throws {
+        let kb = try knowledge(fixture)
+        let result = PluginClassifier.classify(plugin("Pro-Q 4", vendor: "FabFilter"), knowledge: kb)
+        #expect(result.categories == [.eq])
+        #expect(result.character == [.clean])
+    }
+
+    @Test func knowledgeBaseEntryNeedsMatchingVendor() throws {
+        let kb = try knowledge(fixture)
+        #expect(PluginClassifier.classify(plugin("Pro-Q 4", vendor: "Other"), knowledge: kb).categories.isEmpty)
+        #expect(PluginClassifier.classify(plugin("Pro-Q Something", vendor: "FabFilter"), knowledge: kb).categories.isEmpty)
+    }
+
+    @Test func entryEmulatesAndLayoutSuffix() throws {
+        let kb = try knowledge(fixture)
+        let result = PluginClassifier.classify(plugin("CLA-2A (m)", vendor: "Waves"), knowledge: kb)
+        #expect(result.categories == [.compressor])
+        #expect(result.emulates == ["Teletronix LA-2A"])
+    }
+
+    @Test func hardwareInNameGivesCategoryCharacterAndEmulation() throws {
+        let kb = try knowledge(fixture)
+        let result = PluginClassifier.classify(plugin("UAD Teletronix LA-2A Silver", vendor: "Universal Audio"), knowledge: kb)
+        #expect(result.categories == [.compressor])
+        #expect(result.character == [.opto, .tube])
+        #expect(result.emulates == ["Teletronix LA-2A"])
+    }
+
+    @Test func brandsDescribeButAreNotEmulatedUnits() throws {
+        let kb = try knowledge(fixture)
+        let result = PluginClassifier.classify(plugin("SSL Native Bus Compressor"), knowledge: kb)
+        #expect(result.categories == [.compressor])
+        #expect(result.character == [.console])
+        #expect(result.emulates.isEmpty)
+    }
+
+    @Test func hardwareWordsAreNotReusedAsKeywords() throws {
+        let kb = try knowledge(fixture)
+        let result = PluginClassifier.classify(plugin("Ibanez Tube Screamer TS808"), knowledge: kb)
+        #expect(result.categories == [.saturation])
+        #expect(!result.character.contains(.tube))
+    }
+
+    @Test func nameKeywords() {
+        let cases: [(String, [PluginCategory])] = [
+            ("Nectar 5 DeEsser", [.deEsser]),
+            ("RX 12 De-reverb", [.restoration]),
+            ("Ozone 12 Maximizer", [.limiter]),
+            ("Neutron 5 Transient Shaper", [.transient]),
+            ("Pure Plate Reverb", [.reverb]),
+            ("Brigade Chorus", [.modulation]),
+            ("Softube Amp Room", [.amp]),
+            ("Chandler Limited Curve Bender", []),
+            ("Scheps Omni Channel 2", [.channelStrip]),
+        ]
+        for (name, expected) in cases {
+            #expect(PluginClassifier.classify(plugin(name), knowledge: .empty).categories == expected, "\(name)")
+        }
+    }
+
+    @Test func weakHintsOnlyWhenNothingElseIsKnown() {
+        #expect(PluginClassifier.classify(plugin("Oxide Tape"), knowledge: .empty).categories == [.saturation])
+        let echo = PluginClassifier.classify(plugin("Galaxy Tape Echo"), knowledge: .empty)
+        #expect(echo.categories == [.delay])
+        #expect(echo.character == [.tape])
+    }
+
+    @Test func tagsFillInWhenTheNameSaysNothing() {
+        #expect(PluginClassifier.classify(plugin("Gizmo", tags: ["Fx", "Reverb"]), knowledge: .empty).categories == [.reverb])
+        #expect(PluginClassifier.classify(plugin("Gizmo", tags: ["Fx|Delay"]), knowledge: .empty).categories == [.delay])
+        #expect(PluginClassifier.classify(plugin("Gizmo", tags: ["Dynamics"]), knowledge: .empty).categories == [.compressor])
+        // The name is more specific than the generic "Dynamics" tag.
+        #expect(PluginClassifier.classify(plugin("AUPeakLimiter", tags: ["Effects", "Dynamics Processor"]), knowledge: .empty).categories == [.limiter])
+    }
+
+    @Test func vendorEntryIsALastResort() throws {
+        let kb = try knowledge(fixture)
+        #expect(PluginClassifier.classify(plugin("Archetype Nolly", vendor: "Neural DSP"), knowledge: kb).categories == [.amp])
+        #expect(PluginClassifier.classify(plugin("Some Compressor", vendor: "Neural DSP"), knowledge: kb).categories == [.compressor])
+    }
+
+    @Test func kindDecidesBetweenInstrumentAndEffectCategories() {
+        #expect(PluginClassifier.classify(plugin("Drum Bus Compressor"), knowledge: .empty).categories == [.compressor])
+        #expect(PluginClassifier.classify(plugin("Handy Drums", kind: .instrument), knowledge: .empty).categories == [.drums])
+        #expect(PluginClassifier.classify(plugin("Moog Filter Synth", kind: .instrument), knowledge: .empty).categories == [.synth])
+        #expect(PluginClassifier.classify(plugin("Mystery", kind: .instrument), knowledge: .empty).categories == [.instrument])
+    }
+
+    @Test func userEditsReplaceAutomaticValues() throws {
+        let kb = try knowledge(fixture)
+        let edits = PluginEdits(categories: [.eq, .saturation], character: nil, tags: ["vocals"])
+        let result = PluginClassifier.classify(plugin("UAD Teletronix LA-2A"), knowledge: kb, edits: edits)
+        #expect(result.categories == [.eq, .saturation])
+        #expect(result.character == [.opto, .tube]) // not edited, so still automatic
+        #expect(result.userTags == ["vocals"])
+    }
+}
+
+struct BundledKnowledgeBaseTests {
+    @Test func decodesAndHasContent() throws {
+        let url = try #require(Bundle.main.url(forResource: "KnowledgeBase", withExtension: "json"))
+        let kb = try KnowledgeBase.load(from: url)
+        #expect(kb.hardware.count > 50)
+        #expect(kb.plugins.count > 30)
+        #expect(kb.hardware.allSatisfy { !$0.match.isEmpty && $0.match.allSatisfy { !$0.words.isEmpty } })
+    }
+
+    @Test func recognisesWellKnownPlugins() {
+        let cases: [(name: String, vendor: String, category: PluginCategory, character: PluginCharacter)] = [
+            ("UADx 1176 FET Compressor", "Universal Audio (UADx)", .compressor, .fet),
+            ("UAD Pultec EQP-1A", "Universal Audio", .eq, .passive),
+            ("UAD Fairchild 670", "Universal Audio", .compressor, .variMu),
+            ("UAD Studer A800", "Universal Audio", .saturation, .tape),
+            ("UAD EMT 140", "Universal Audio", .reverb, .plate),
+            ("Pro-L 2", "FabFilter", .limiter, .clean),
+            ("soothe3", "oeksound", .eq, .dynamic),
+        ]
+        for item in cases {
+            let result = PluginClassifier.classify(plugin(item.name, vendor: item.vendor), knowledge: .bundled)
+            #expect(result.categories.contains(item.category), "\(item.name): \(result.categories)")
+            #expect(result.character.contains(item.character), "\(item.name): \(result.character)")
+        }
+    }
+}
+
+struct PluginEditsFileTests {
+    @Test func roundTripsAndDropsEmptyEdits() throws {
+        let file = PluginEditsFile(url: FileManager.default.temporaryDirectory.appending(path: "PluginFinderTests-\(UUID().uuidString)/Edits.json"))
+        defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
+
+        #expect(try file.load().isEmpty)
+        let edits = ["a": PluginEdits(categories: [.eq], tags: ["drums"]), "b": PluginEdits()]
+        try file.save(edits)
+        #expect(try file.load() == ["a": PluginEdits(categories: [.eq], tags: ["drums"])])
+    }
+
+    @Test func skipsValuesThisVersionDoesNotKnow() throws {
+        let json = #"{ "a": { "categories": ["eq", "teleporter"], "character": ["warm", "sparkly"], "tags": [] } }"#
+        let edits = try JSONDecoder().decode([String: PluginEdits].self, from: Data(json.utf8))
+        #expect(edits["a"] == PluginEdits(categories: [.eq], character: [.warm]))
+    }
+}

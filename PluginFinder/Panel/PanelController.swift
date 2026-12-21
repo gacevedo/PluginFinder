@@ -5,6 +5,7 @@ import SwiftUI
 @Observable
 final class PanelState {
     var query = ""
+    var filter = PluginFilter()
     var selection = 0
 }
 
@@ -26,6 +27,7 @@ final class PanelController {
 
     func show() {
         state.query = ""
+        state.filter = PluginFilter()
         state.selection = 0
         position(panel) // creates the panel and its view on first use
         panel.makeKeyAndOrderFront(nil)

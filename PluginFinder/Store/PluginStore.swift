@@ -4,15 +4,22 @@ import Observation
 import SwiftData
 import os
 
-/// The app's source of truth for installed plugins: loads the cache, rescans, and persists.
+/// The app's source of truth for installed plugins: loads the cache, rescans, classifies
+/// plugins with the knowledge base, and keeps the user's Library edits.
 @Observable
 final class PluginStore {
+    /// Installed plugins with categories, character and the user's edits applied.
     private(set) var plugins: [Plugin] = []
+    private(set) var edits: [String: PluginEdits] = [:]
     private(set) var isScanning = false
     private(set) var lastScan: Date?
 
     @ObservationIgnored private let container: ModelContainer?
     @ObservationIgnored private let scanner: PluginScanner
+    @ObservationIgnored private let knowledge: KnowledgeBase
+    @ObservationIgnored private let editsFile: PluginEditsFile?
+    /// Plugins as scanned, before classification.
+    @ObservationIgnored private var scanned: [Plugin] = []
     @ObservationIgnored private var rescanRequested = false
     @ObservationIgnored private var debounceTask: Task<Void, Never>?
     @ObservationIgnored private var watcher: FolderWatcher?
@@ -21,10 +28,22 @@ final class PluginStore {
     private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.gabrielacevedo.pluginfinder", category: "store")
     private static let lastScanKey = "lastScan"
 
-    init(container: ModelContainer? = PluginStore.makeContainer(), scanner: PluginScanner = PluginScanner()) {
+    init(
+        container: ModelContainer? = PluginStore.makeContainer(),
+        scanner: PluginScanner = PluginScanner(),
+        knowledge: KnowledgeBase = .bundled,
+        editsFile: PluginEditsFile? = .standard
+    ) {
         self.container = container
         self.scanner = scanner
+        self.knowledge = knowledge
+        self.editsFile = editsFile
         lastScan = UserDefaults.standard.object(forKey: Self.lastScanKey) as? Date
+        do {
+            edits = try editsFile?.load() ?? [:]
+        } catch {
+            Self.log.error("Could not read Library edits: \(error.localizedDescription)")
+        }
     }
 
     static func makeContainer() -> ModelContainer? {
@@ -44,7 +63,7 @@ final class PluginStore {
         guard let context = container?.mainContext else { return }
         do {
             let records = try context.fetch(FetchDescriptor<PluginRecord>(sortBy: [SortDescriptor(\.name)]))
-            plugins = records.map(\.plugin)
+            setScanned(records.map(\.plugin))
         } catch {
             Self.log.error("Could not read plugin cache: \(error.localizedDescription)")
         }
@@ -63,7 +82,7 @@ final class PluginStore {
             rescanRequested = false
             let scanner = scanner
             let found = await Task.detached(priority: .utility) { scanner.scan() }.value
-            plugins = found
+            setScanned(found)
             lastScan = .now
             UserDefaults.standard.set(lastScan, forKey: Self.lastScanKey)
             save(found)
@@ -92,6 +111,47 @@ final class PluginStore {
             object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.scheduleRescan() }
+        }
+    }
+
+    // MARK: - Library edits
+
+    /// What PluginFinder worked out for a plugin, ignoring the user's edits.
+    func automaticProfile(for plugin: Plugin) -> PluginProfile {
+        PluginClassifier.profile(for: plugin, knowledge: knowledge)
+    }
+
+    func edit(_ id: Plugin.ID, _ change: (inout PluginEdits) -> Void) {
+        var edit = edits[id] ?? PluginEdits()
+        change(&edit)
+        edits[id] = edit.isEmpty ? nil : edit
+        saveEdits()
+        reclassify(ids: [id])
+    }
+
+    func resetEdits(for id: Plugin.ID) {
+        guard edits.removeValue(forKey: id) != nil else { return }
+        saveEdits()
+        reclassify(ids: [id])
+    }
+
+    private func saveEdits() {
+        do {
+            try editsFile?.save(edits)
+        } catch {
+            Self.log.error("Could not save Library edits: \(error.localizedDescription)")
+        }
+    }
+
+    private func setScanned(_ found: [Plugin]) {
+        scanned = found
+        plugins = found.map { PluginClassifier.classify($0, knowledge: knowledge, edits: edits[$0.id]) }
+    }
+
+    private func reclassify(ids: Set<Plugin.ID>) {
+        for index in plugins.indices where ids.contains(plugins[index].id) {
+            guard let raw = scanned.first(where: { $0.id == plugins[index].id }) else { continue }
+            plugins[index] = PluginClassifier.classify(raw, knowledge: knowledge, edits: edits[raw.id])
         }
     }
 

@@ -1,9 +1,23 @@
 import Foundation
 
-/// Type-ahead search: every word must match somewhere (name, vendor, tag or format);
-/// name matches rank above vendor and tag matches.
+/// Narrows results to one category and a set of character traits, all of which must apply.
+nonisolated struct PluginFilter: Hashable, Sendable {
+    var category: PluginCategory?
+    var character: Set<PluginCharacter> = []
+
+    var isEmpty: Bool { category == nil && character.isEmpty }
+
+    func matches(_ plugin: Plugin) -> Bool {
+        if let category, !plugin.categories.contains(category) { return false }
+        return character.isSubset(of: plugin.character)
+    }
+}
+
+/// Type-ahead search: every word must match somewhere (name, vendor, category, character,
+/// emulated hardware, tag or format); name matches rank above everything else.
 nonisolated enum PluginSearch {
-    static func results(for query: String, in plugins: [Plugin], limit: Int = 200) -> [Plugin] {
+    static func results(for query: String, in plugins: [Plugin], filter: PluginFilter = PluginFilter(), limit: Int = 200) -> [Plugin] {
+        let plugins = filter.isEmpty ? plugins : plugins.filter(filter.matches)
         let tokens = query
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split(whereSeparator: \.isWhitespace)
@@ -47,7 +61,13 @@ nonisolated enum PluginSearch {
             if vendor.hasPrefix(token) { best = max(best, 20) }
             else if !tokenKey.isEmpty, vendor.matchKey.contains(tokenKey) { best = max(best, 10) }
         }
-        if plugin.tags.contains(where: { fold($0).hasPrefix(token) }) { best = max(best, 8) }
+        if plugin.categories.contains(where: { $0.searchTerms.contains { $0.hasPrefix(token) } }) { best = max(best, 15) }
+        if plugin.character.contains(where: { $0.searchTerms.contains { $0.hasPrefix(token) } }) { best = max(best, 12) }
+        if plugin.emulates.contains(where: { hardware in
+            NameWords.words(hardware).contains { $0.hasPrefix(token) }
+                || (tokenKey.count >= 3 && hardware.matchKey.contains(tokenKey)) // "la-2a" ~ "LA-2A"
+        }) { best = max(best, 12) }
+        if (plugin.tags + plugin.userTags).contains(where: { fold($0).hasPrefix(token) }) { best = max(best, 8) }
         if plugin.formats.contains(where: { $0.rawValue.lowercased() == token }) { best = max(best, 5) }
         return best
     }

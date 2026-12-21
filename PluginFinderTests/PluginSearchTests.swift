@@ -41,6 +41,43 @@ struct PluginSearchTests {
         #expect(PluginSearch.results(for: "equi", in: library).map(\.name) == ["Équilibre"])
     }
 
+    private var classified: [Plugin] {
+        var la2a = plugin("LA-2A Silver", "Universal Audio")
+        la2a.categories = [.compressor]
+        la2a.character = [.opto, .tube, .vintage]
+        la2a.emulates = ["Teletronix LA-2A"]
+        var cla2a = plugin("CLA-2A", "Waves")
+        cla2a.categories = [.compressor]
+        cla2a.character = [.opto, .vintage]
+        cla2a.emulates = ["Teletronix LA-2A"]
+        var proC = plugin("Pro-C 2", "FabFilter")
+        proC.categories = [.compressor]
+        proC.character = [.clean]
+        var plate = plugin("Pure Plate", "Universal Audio")
+        plate.categories = [.reverb]
+        plate.character = [.plate, .vintage]
+        plate.userTags = ["snare"]
+        return [la2a, cla2a, proC, plate]
+    }
+
+    @Test func matchesCategoryCharacterHardwareAndUserTags() {
+        #expect(PluginSearch.results(for: "vintage comp", in: classified).map(\.name) == ["CLA-2A", "LA-2A Silver"])
+        #expect(PluginSearch.results(for: "verb", in: classified).map(\.name) == ["Pure Plate"])
+        #expect(PluginSearch.results(for: "teletronix", in: classified).map(\.name) == ["CLA-2A", "LA-2A Silver"])
+        #expect(PluginSearch.results(for: "la-2a", in: classified).map(\.name) == ["LA-2A Silver", "CLA-2A"])
+        #expect(PluginSearch.results(for: "snare", in: classified).map(\.name) == ["Pure Plate"])
+    }
+
+    @Test func filterNeedsCategoryAndEveryCharacter() {
+        let opto = PluginFilter(category: .compressor, character: [.opto])
+        #expect(PluginSearch.results(for: "", in: classified, filter: opto).map(\.name) == ["LA-2A Silver", "CLA-2A"])
+        let tubeOpto = PluginFilter(category: .compressor, character: [.opto, .tube])
+        #expect(PluginSearch.results(for: "", in: classified, filter: tubeOpto).map(\.name) == ["LA-2A Silver"])
+        let vintage = PluginFilter(character: [.vintage])
+        #expect(PluginSearch.results(for: "pure", in: classified, filter: vintage).map(\.name) == ["Pure Plate"])
+        #expect(PluginSearch.results(for: "", in: classified, filter: PluginFilter(category: .eq)).isEmpty)
+    }
+
     @Test func respectsLimit() {
         #expect(PluginSearch.results(for: "", in: library, limit: 2).count == 2)
     }

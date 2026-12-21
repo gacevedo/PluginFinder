@@ -23,9 +23,16 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 - Tests use Swift Testing. Scanners take their root folders as parameters so tests use fixture bundles.
 
 ## Layout
-- `Scanning/`: AU registry scan, bundle scan (VST3/CLAP/AAX), cross-format merge, FSEvents watcher
-- `Store/`: `PluginStore` (observable inventory, rescans) and its SwiftData cache
-- `Search/`: type-ahead ranking
+- `Scanning/`: AU registry scan, bundle scan (VST3/CLAP/AAX), cross-format merge, FSEvents watcher,
+  preset names (bundle resources, Library/Audio/Presets, matching vendor folders in Application
+  Support; never Documents/Desktop/Downloads, which trigger a privacy prompt)
+- `Store/`: `PluginStore` (observable inventory, rescans, classification) and its SwiftData cache;
+  the user's Library edits are a separate JSON file (`Edits.json`), never rebuilt by a scan
+- `Knowledge/`: `KnowledgeBase.json` (emulated hardware matched by name words, known plugins by
+  vendor + name) and `PluginClassifier` (knowledge base > hardware + name keywords > AU/VST3 tags >
+  weak hints > preset-name agreement; user edits replace the result). Add facts to the JSON before adding code rules.
+- `Search/`: type-ahead ranking and the category + character filter
+- `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
 - `Settings/`: Settings window (⌘,) with tabs; launch at login via SMAppService

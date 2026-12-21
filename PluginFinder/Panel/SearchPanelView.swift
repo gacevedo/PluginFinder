@@ -7,13 +7,14 @@ struct SearchPanelView: View {
     let close: () -> Void
 
     private var results: [Plugin] {
-        PluginSearch.results(for: state.query, in: store.plugins, limit: .max)
+        PluginSearch.results(for: state.query, in: store.plugins, filter: state.filter, limit: .max)
     }
 
     var body: some View {
         let results = results
         VStack(spacing: 0) {
             searchField(results)
+            FilterBar(plugins: store.plugins, filter: $state.filter)
             Divider()
             resultList(results)
             Divider()
@@ -22,6 +23,7 @@ struct SearchPanelView: View {
         .frame(minWidth: 480, minHeight: 280)
         .background(.regularMaterial)
         .onChange(of: state.query) { state.selection = 0 }
+        .onChange(of: state.filter) { state.selection = 0 }
         .onChange(of: store.plugins) { state.selection = min(state.selection, max(results.count - 1, 0)) }
         .onExitCommand(perform: close)
     }
@@ -85,6 +87,9 @@ struct SearchPanelView: View {
                 .onChange(of: state.query) {
                     if let first = results.first { proxy.scrollTo(first.id, anchor: .top) }
                 }
+                .onChange(of: state.filter) {
+                    if let first = results.first { proxy.scrollTo(first.id, anchor: .top) }
+                }
             }
         }
     }
@@ -98,14 +103,18 @@ struct SearchPanelView: View {
         if store.isScanning, store.plugins.isEmpty { return "Looking for AU, VST3, CLAP and AAX plugins." }
         return store.plugins.isEmpty
             ? "PluginFinder looks in the standard Audio Units, VST3, CLAP and AAX folders."
-            : "Try a plugin name, vendor, format (VST3) or tag (EQ, Reverb)."
+            : state.filter.isEmpty
+                ? "Try a plugin name, vendor, category (EQ, reverb) or character (vintage, opto)."
+                : "Nothing matches these filters. Clear them or try other words."
     }
 
     // MARK: - Footer
 
     private func footer(_ results: [Plugin]) -> some View {
         HStack(spacing: 14) {
-            Text(state.query.isEmpty ? "\(store.plugins.count) plugins" : "\(results.count) of \(store.plugins.count)")
+            Text(state.query.isEmpty && state.filter.isEmpty
+                 ? "\(store.plugins.count) plugins"
+                 : "\(results.count) of \(store.plugins.count)")
             Spacer()
             KeyHint(key: "↩", label: "Copy name")
             KeyHint(key: "⌘↩", label: "Show in Finder")
@@ -156,7 +165,7 @@ private struct PluginRow: View {
                 Text(plugin.name)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
-                Text([plugin.vendor, plugin.version].compactMap { $0 }.joined(separator: " · "))
+                Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(isSelected ? .white.opacity(0.8) : .secondary)
                     .lineLimit(1)
@@ -172,8 +181,17 @@ private struct PluginRow: View {
         .background(isSelected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 8))
     }
 
+    /// "FabFilter · EQ · Clean, Modern": vendor, categories, then up to three character traits.
+    private var subtitle: String {
+        let character = plugin.character.prefix(3).map(\.displayName).joined(separator: ", ")
+        return [plugin.vendor, plugin.categorySummary.nilIfBlank, character.nilIfBlank]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
     private var icon: String {
-        switch plugin.kind {
+        if let category = plugin.categories.first { return category.symbol }
+        return switch plugin.kind {
         case .instrument: "pianokeys"
         case .midiEffect: "pianokeys.inverse"
         case .effect: "slider.horizontal.3"
@@ -211,5 +229,83 @@ private struct KeyHint: View {
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
             Text(label)
         }
+    }
+}
+
+/// Category and character menus under the search field. Each menu lists only values that
+/// still have matching plugins, so a choice never leads to an empty list.
+private struct FilterBar: View {
+    let plugins: [Plugin]
+    @Binding var filter: PluginFilter
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Button("Any Category") { filter.category = nil }
+                Divider()
+                ForEach(categories, id: \.self) { category in
+                    Toggle(isOn: Binding(
+                        get: { filter.category == category },
+                        set: { filter.category = $0 ? category : nil }
+                    )) {
+                        Label(category.displayName, systemImage: category.symbol)
+                    }
+                }
+            } label: {
+                Label(filter.category?.displayName ?? "Category", systemImage: filter.category?.symbol ?? "square.grid.2x2")
+            }
+            .fixedSize()
+
+            Menu {
+                ForEach(PluginCharacter.Group.allCases, id: \.self) { group in
+                    let values = characters.filter { $0.group == group }
+                    if !values.isEmpty {
+                        Section(group.rawValue) {
+                            ForEach(values, id: \.self) { character in
+                                Toggle(character.displayName, isOn: Binding(
+                                    get: { filter.character.contains(character) },
+                                    set: { isOn in
+                                        if isOn { filter.character.insert(character) } else { filter.character.remove(character) }
+                                    }
+                                ))
+                            }
+                        }
+                    }
+                }
+            } label: {
+                Label(characterTitle, systemImage: "paintpalette")
+            }
+            .fixedSize()
+
+            if !filter.isEmpty {
+                Button("Clear") { filter = PluginFilter() }
+                    .buttonStyle(.link)
+                    .font(.callout)
+            }
+            Spacer()
+        }
+        .menuStyle(.button)
+        .buttonStyle(.accessoryBar)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+    }
+
+    private var characterTitle: String {
+        guard !filter.character.isEmpty else { return "Character" }
+        return PluginCharacter.allCases.filter(filter.character.contains).map(\.displayName).joined(separator: " + ")
+    }
+
+    /// Categories of the plugins that match the chosen character.
+    private var categories: [PluginCategory] {
+        let present = Set(plugins.filter { filter.character.isSubset(of: $0.character) }.flatMap(\.categories))
+        return PluginCategory.allCases.filter { present.contains($0) || $0 == filter.category }
+    }
+
+    /// Character traits of the plugins in the chosen category that have the traits already chosen.
+    private var characters: [PluginCharacter] {
+        let matching = plugins.filter(filter.matches)
+        let present = Set(matching.flatMap(\.character))
+        return PluginCharacter.allCases.filter { present.contains($0) || filter.character.contains($0) }
     }
 }

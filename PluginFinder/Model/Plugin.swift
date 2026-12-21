@@ -33,11 +33,26 @@ nonisolated struct Plugin: Identifiable, Codable, Hashable, Sendable {
     var tags: [String]
     var kind: PluginKind?
     var locations: [PluginLocation]
+    /// Names of factory and saved presets, found by PresetScanner.
+    var presetNames: [String] = []
+
+    // Filled in by PluginClassifier from the knowledge base, heuristics and the user's edits;
+    // empty straight out of a scan.
+    var categories: [PluginCategory] = []
+    var character: [PluginCharacter] = []
+    /// Hardware this plugin models, e.g. "Teletronix LA-2A".
+    var emulates: [String] = []
+    /// Free-form tags the user added in the Library.
+    var userTags: [String] = []
 
     /// First location that exists on disk, preferring AU, then VST3, CLAP, AAX.
     var revealURL: URL? {
         locations.sorted { $0.format < $1.format }.lazy.compactMap(\.url).first
     }
+
+    var vendorName: String { vendor ?? "" }
+    var categorySummary: String { categories.map(\.shortName).joined(separator: ", ") }
+    var characterSummary: String { character.map(\.displayName).joined(separator: ", ") }
 }
 
 /// A single plugin as found by one scanner, before merging across formats.

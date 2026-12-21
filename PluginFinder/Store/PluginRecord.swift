@@ -12,6 +12,7 @@ final class PluginRecord {
     var tags: [String]
     var kind: String?
     var locationsData: Data
+    var presetNames: [String] = []
 
     init(_ plugin: Plugin) {
         key = plugin.id
@@ -22,6 +23,7 @@ final class PluginRecord {
         tags = plugin.tags
         kind = plugin.kind?.rawValue
         locationsData = (try? JSONEncoder().encode(plugin.locations)) ?? Data()
+        presetNames = plugin.presetNames
     }
 
     var plugin: Plugin {
@@ -33,7 +35,8 @@ final class PluginRecord {
             formats: formats.compactMap(PluginFormat.init(rawValue:)),
             tags: tags,
             kind: kind.flatMap(PluginKind.init(rawValue:)),
-            locations: (try? JSONDecoder().decode([PluginLocation].self, from: locationsData)) ?? []
+            locations: (try? JSONDecoder().decode([PluginLocation].self, from: locationsData)) ?? [],
+            presetNames: presetNames
         )
     }
 }
