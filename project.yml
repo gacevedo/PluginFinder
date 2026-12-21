@@ -1,0 +1,53 @@
+name: PluginFinder
+options:
+  bundleIdPrefix: com.pluginfinder
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: NO
+
+targets:
+  PluginFinder:
+    type: application
+    platform: macOS
+    sources: [PluginFinder]
+    info:
+      path: PluginFinder/Info.plist
+      properties:
+        CFBundleDisplayName: PluginFinder
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSUIElement: true
+        LSApplicationCategoryType: public.app-category.music
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pluginfinder.app
+
+  PluginFinderTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [PluginFinderTests]
+    dependencies:
+      - target: PluginFinder
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pluginfinder.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  PluginFinder:
+    build:
+      targets:
+        PluginFinder: all
+        PluginFinderTests: [test]
+    test:
+      targets: [PluginFinderTests]

@@ -1,0 +1,214 @@
+import AppKit
+import SwiftUI
+
+struct SearchPanelView: View {
+    let store: PluginStore
+    @Bindable var state: PanelState
+    let close: () -> Void
+
+    @FocusState private var searchFocused: Bool
+
+    private var results: [Plugin] {
+        PluginSearch.results(for: state.query, in: store.plugins)
+    }
+
+    var body: some View {
+        let results = results
+        VStack(spacing: 0) {
+            searchField(results)
+            Divider()
+            resultList(results)
+            Divider()
+            footer(results)
+        }
+        .frame(minWidth: 480, minHeight: 280)
+        .background(.regularMaterial)
+        .onAppear { searchFocused = true }
+        .onChange(of: state.openCount) { searchFocused = true }
+        .onChange(of: state.query) { state.selection = 0 }
+        .onExitCommand(perform: close)
+    }
+
+    // MARK: - Search field
+
+    private func searchField(_ results: [Plugin]) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(.title2)
+                .foregroundStyle(.secondary)
+            TextField("Search your plugins…", text: $state.query)
+                .textFieldStyle(.plain)
+                .font(.title2)
+                .focused($searchFocused)
+                .onKeyPress(.downArrow) { move(1, in: results) }
+                .onKeyPress(.upArrow) { move(-1, in: results) }
+                .onKeyPress(keys: [.return]) { press in
+                    guard let plugin = selected(in: results) else { return .handled }
+                    press.modifiers.contains(.command) ? reveal(plugin) : copyName(plugin)
+                    return .handled
+                }
+            if store.isScanning {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .padding(.top, 6)
+    }
+
+    // MARK: - Results
+
+    @ViewBuilder
+    private func resultList(_ results: [Plugin]) -> some View {
+        if results.isEmpty {
+            ContentUnavailableView {
+                Label(emptyTitle, systemImage: store.isScanning ? "hourglass" : "puzzlepiece.extension")
+            } description: {
+                Text(emptyMessage)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(Array(results.enumerated()), id: \.element.id) { index, plugin in
+                            PluginRow(plugin: plugin, isSelected: index == state.selection)
+                                .id(index)
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) { copyName(plugin) }
+                                .onTapGesture { state.selection = index }
+                        }
+                    }
+                    .padding(6)
+                }
+                .onChange(of: state.selection) { _, index in
+                    proxy.scrollTo(index)
+                }
+            }
+        }
+    }
+
+    private var emptyTitle: String {
+        if store.isScanning, store.plugins.isEmpty { return "Scanning plugins…" }
+        return store.plugins.isEmpty ? "No plugins found" : "No matches"
+    }
+
+    private var emptyMessage: String {
+        if store.isScanning, store.plugins.isEmpty { return "Looking for AU, VST3, CLAP and AAX plugins." }
+        return store.plugins.isEmpty
+            ? "PluginFinder looks in the standard Audio Units, VST3, CLAP and AAX folders."
+            : "Try a plugin name, vendor, format (VST3) or tag (EQ, Reverb)."
+    }
+
+    // MARK: - Footer
+
+    private func footer(_ results: [Plugin]) -> some View {
+        HStack(spacing: 14) {
+            Text(state.query.isEmpty ? "\(store.plugins.count) plugins" : "\(results.count) of \(store.plugins.count)")
+            Spacer()
+            KeyHint(key: "↩", label: "Copy name")
+            KeyHint(key: "⌘↩", label: "Show in Finder")
+            KeyHint(key: "esc", label: "Close")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - Actions
+
+    private func selected(in results: [Plugin]) -> Plugin? {
+        results.indices.contains(state.selection) ? results[state.selection] : nil
+    }
+
+    private func move(_ delta: Int, in results: [Plugin]) -> KeyPress.Result {
+        guard !results.isEmpty else { return .handled }
+        state.selection = min(max(state.selection + delta, 0), results.count - 1)
+        return .handled
+    }
+
+    /// Copies the plugin name so it can be pasted into the DAW's plugin search.
+    private func copyName(_ plugin: Plugin) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(plugin.name, forType: .string)
+        close()
+    }
+
+    private func reveal(_ plugin: Plugin) {
+        guard let url = plugin.revealURL else { return }
+        close()
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+}
+
+private struct PluginRow: View {
+    let plugin: Plugin
+    let isSelected: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .frame(width: 20)
+                .foregroundStyle(isSelected ? .white : .secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(plugin.name)
+                    .font(.body.weight(.medium))
+                    .lineLimit(1)
+                Text([plugin.vendor, plugin.version].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(isSelected ? .white.opacity(0.8) : .secondary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            HStack(spacing: 4) {
+                ForEach(plugin.formats, id: \.self) { FormatBadge(format: $0, isSelected: isSelected) }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .foregroundStyle(isSelected ? .white : .primary)
+        .background(isSelected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var icon: String {
+        switch plugin.kind {
+        case .instrument: "pianokeys"
+        case .midiEffect: "pianokeys.inverse"
+        case .effect: "slider.horizontal.3"
+        case .other, nil: "puzzlepiece.extension"
+        }
+    }
+}
+
+private struct FormatBadge: View {
+    let format: PluginFormat
+    let isSelected: Bool
+
+    var body: some View {
+        Text(format.rawValue)
+            .font(.caption2.weight(.semibold).monospaced())
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .foregroundStyle(isSelected ? .white : .secondary)
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(isSelected ? .white.opacity(0.7) : .secondary.opacity(0.5))
+            )
+    }
+}
+
+private struct KeyHint: View {
+    let key: String
+    let label: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(key)
+                .font(.caption.monospaced())
+                .padding(.horizontal, 4)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
+            Text(label)
+        }
+    }
+}
