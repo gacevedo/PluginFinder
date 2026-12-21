@@ -2,7 +2,8 @@ import Foundation
 import os
 
 /// Hand-curated facts bundled with the app (KnowledgeBase.json): hardware that plugins
-/// emulate, recognised by words in their names, and well-known plugins by vendor and name.
+/// emulate, recognised by words in their names, well-known plugins by vendor and name, and
+/// problems a question can name ("muddy") with the plugins that address them.
 nonisolated struct KnowledgeBase: Decodable, Sendable {
     /// A piece of hardware, recognised in any vendor's plugin name: "1176", "LA-2A", "Pultec".
     struct Hardware: Decodable, Sendable {
@@ -53,14 +54,49 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         }
     }
 
+    /// A problem or goal in a question ("muddy", "glue"): the kind of plugin that addresses it, and
+    /// the character an engineer would reach for. Muddiness is corrective work for a clean, precise
+    /// EQ; air is a tone goal for a vintage one. Used by Ask to rank, never to exclude.
+    struct Problem: Decodable, Sendable {
+        var words: [String]
+        var category: PluginCategory
+        var prefer: [PluginCharacter]
+
+        enum CodingKeys: String, CodingKey { case words, category, prefer }
+
+        init(words: [String], category: PluginCategory, prefer: [PluginCharacter] = []) {
+            self.words = words
+            self.category = category
+            self.prefer = prefer
+        }
+
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            words = try c.decode([String].self, forKey: .words)
+            category = try c.decode(PluginCategory.self, forKey: .category)
+            prefer = try c.decodeIfPresent([PluginCharacter].self, forKey: .prefer) ?? []
+        }
+    }
+
     var hardware: [Hardware]
     var plugins: [Entry]
+    var problems: [Problem]
 
     static let empty = KnowledgeBase(hardware: [], plugins: [])
 
-    init(hardware: [Hardware], plugins: [Entry]) {
+    init(hardware: [Hardware], plugins: [Entry], problems: [Problem] = []) {
         self.hardware = hardware
         self.plugins = plugins
+        self.problems = problems
+    }
+
+    enum CodingKeys: String, CodingKey { case hardware, plugins, problems }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hardware = try c.decode([Hardware].self, forKey: .hardware)
+        plugins = try c.decode([Entry].self, forKey: .plugins)
+        problems = try c.decodeIfPresent([Problem].self, forKey: .problems) ?? []
     }
 
     static func load(from url: URL) throws -> KnowledgeBase {

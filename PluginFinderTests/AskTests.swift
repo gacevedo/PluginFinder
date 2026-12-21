@@ -247,6 +247,47 @@ struct AskTests {
         #expect(found == ["Pro-Q 4", "UAD bx_digital V2", "UAD Neve 1073"])
     }
 
+    // MARK: - Problem types
+
+    @Test func bundledKnowledgeBaseHasProblems() {
+        let problems = KnowledgeBase.bundled.problems
+        #expect(problems.contains { $0.words.contains("muddy") && $0.category == .eq && $0.prefer.contains(.clean) })
+        let words = problems.flatMap(\.words)
+        #expect(Set(words).count == words.count) // a word names one problem
+    }
+
+    @Test func problemsSetCategoryAndPreference() {
+        let muddy = AskFallback.interpret("Fix muddy vocal")
+        #expect(muddy.category == .eq)
+        #expect(muddy.prefer == [.clean, .digital, .linearPhase, .dynamic])
+        #expect(AskFallback.interpret("add air to a vocal").prefer.first == .vintage)
+        // The effect named wins, and a muddiness preference doesn't apply to compressors.
+        let compress = AskFallback.interpret("compress a muddy vocal")
+        #expect(compress.category == .compressor)
+        #expect(compress.prefer.isEmpty)
+    }
+
+    @Test func problemPreferenceRanksButNeverExcludes() {
+        let eqs = [
+            plugin("Pultec EQP-1A", "Universal Audio", [.eq], [.vintage, .tube, .passive], emulates: ["Pultec EQP-1A"]),
+            plugin("Cambridge", "Universal Audio", [.eq]),
+            plugin("Pro-Q 4", "FabFilter", [.eq], [.clean, .modern, .linearPhase, .dynamic]),
+        ]
+        let catalog = PluginCatalog(plugins: eqs)
+        let muddy = catalog.candidates(for: AskFallback.interpret("Fix muddy vocal"), limit: 10).map(\.plugin.name)
+        #expect(muddy == ["Pro-Q 4", "Cambridge", "Pultec EQP-1A"])
+        let air = catalog.candidates(for: AskFallback.interpret("add air to a vocal"), limit: 10).map(\.plugin.name)
+        #expect(air == ["Pultec EQP-1A", "Cambridge", "Pro-Q 4"])
+        #expect(AskFallback.results(for: "Fix muddy vocal", in: eqs).map(\.name) == ["Pro-Q 4", "Cambridge", "Pultec EQP-1A"])
+        // An explicit character still wins over the problem's preference.
+        #expect(catalog.candidates(for: AskFallback.interpret("vintage eq for a muddy vocal"), limit: 10).map(\.plugin.name) == ["Pultec EQP-1A"])
+    }
+
+    @Test func promptNamesTheProblemPreference() {
+        let plan = AskEngine.plan(for: "glue the mix bus", catalog: catalog)
+        #expect(plan.directPrompt?.contains("Compressor plugins; for this problem, prefer vca, console, punchy") == true)
+    }
+
     @Test func resolverDropsPluginsOutsideTheCandidatesOrCategory() {
         let refs = [
             "p4",

@@ -100,7 +100,11 @@ nonisolated enum AskEngine {
             // Nothing installed in that category: let the model look more widely, unchecked.
             return Plan(directPrompt: nil, toolPrompt: toolPrompt, constraints: .init())
         }
-        return direct(found, candidateHeading(category, hint.character, found.map(\.plugin)), category: category)
+        var heading = candidateHeading(category, hint.character, found.map(\.plugin))
+        if !hint.prefer.isEmpty {
+            heading += "; for this problem, prefer " + hint.prefer.map(\.displayName).joined(separator: ", ").lowercased()
+        }
+        return direct(found, heading, category: category)
     }
 
     /// "Compressor plugins with vintage character", or what was relaxed when none have it all,

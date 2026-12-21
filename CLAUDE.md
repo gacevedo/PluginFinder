@@ -29,7 +29,7 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 - `Store/`: `PluginStore` (observable inventory, rescans, classification) and its SwiftData cache;
   the user's Library edits are a separate JSON file (`Edits.json`), never rebuilt by a scan
 - `Knowledge/`: `KnowledgeBase.json` (emulated hardware matched by name words, known plugins by
-  vendor + name) and `PluginClassifier` (knowledge base > hardware + name keywords > AU/VST3 tags >
+  vendor + name, problems such as "muddy" that Ask maps to a category and a preferred character) and `PluginClassifier` (knowledge base > hardware + name keywords > AU/VST3 tags >
   weak hints > preset-name agreement; user edits replace the result). Add facts to the JSON before adding code rules.
 - `Search/`: type-ahead ranking and the category + character filter
 - `Ask/`: plain-language Ask and its keyword fallback. Code picks the candidates from the

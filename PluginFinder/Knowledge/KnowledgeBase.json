@@ -147,5 +147,19 @@
     { "vendor": "Valhalla", "names": ["ValhallaFreqEcho"], "categories": ["delay"], "character": ["creative"] },
     { "vendor": "Valhalla", "names": ["ValhallaUberMod", "ValhallaSpaceModulator"], "categories": ["modulation"], "character": ["creative"] },
     { "vendor": "Neural DSP", "categories": ["amp"] }
+  ],
+  "problems": [
+    { "words": ["muddy", "mud", "boxy", "boomy", "honky", "nasal", "harsh", "resonance", "resonant"], "category": "eq", "prefer": ["clean", "digital", "linearPhase", "dynamic"] },
+    { "words": ["air", "airy", "sheen", "sparkle", "dull"], "category": "eq", "prefer": ["vintage", "analog", "tube", "passive"] },
+    { "words": ["glue"], "category": "compressor", "prefer": ["vca", "console", "punchy"] },
+    { "words": ["level", "leveling", "levelling"], "category": "compressor", "prefer": ["opto", "variMu", "smooth"] },
+    { "words": ["squash", "pump"], "category": "compressor", "prefer": ["fet", "aggressive", "punchy"] },
+    { "words": ["fatten", "fat", "thicken", "thick"], "category": "saturation", "prefer": ["tape", "tube", "analog"] },
+    { "words": ["grit", "gritty", "dirt", "dirty", "crunch"], "category": "saturation", "prefer": ["aggressive", "analog"] },
+    { "words": ["louder", "loudness", "loud", "peaks"], "category": "limiter", "prefer": ["clean", "modern"] },
+    { "words": ["space", "ambience", "ambient", "depth"], "category": "reverb" },
+    { "words": ["wide", "wider", "widen", "narrow", "mono"], "category": "stereo" },
+    { "words": ["noise", "hiss", "hum", "clicks", "crackle"], "category": "restoration" },
+    { "words": ["attack", "snap", "sustain"], "category": "transient" }
   ]
 }

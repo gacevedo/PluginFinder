@@ -8,6 +8,9 @@ nonisolated struct AskInterpretation: Hashable, Sendable {
     var character: [PluginCharacter] = []
     /// Words that might name emulated hardware ("1176", "la-2a", "pultec").
     var words: [String] = []
+    /// Character the named problem calls for ("muddy" -> clean, precise EQs): ranks, never excludes.
+    /// Empty unless the problem's category is the question's category.
+    var prefer: [PluginCharacter] = []
 
     var isEmpty: Bool { category == nil && character.isEmpty }
 
@@ -27,18 +30,19 @@ nonisolated enum AskFallback {
     /// The category is the first effect named ("compress", "reverb"), else one implied by a
     /// problem word ("muddy" -> EQ) or a space ("room" -> reverb), else an instrument. Instruments
     /// come last because they are usually the material: "make drums sound like a small room".
-    static func interpret(_ question: String) -> AskInterpretation {
+    /// Problems come from the knowledge base.
+    static func interpret(_ question: String, problems: [KnowledgeBase.Problem] = KnowledgeBase.bundled.problems) -> AskInterpretation {
         var result = AskInterpretation()
         var effect: PluginCategory?
-        var implied: PluginCategory?
+        var problem: KnowledgeBase.Problem?
         var instrument: PluginCategory?
         for token in tokens(question) {
             if materialWords.contains(token) {
                 // Not a category: "space for a guitar" asks for a reverb, not an amp.
             } else if let category = PluginCategory.allCases.first(where: { $0.searchTerms.contains { matches(token, $0) } }) {
                 if category.isInstrument { instrument = instrument ?? category } else { effect = effect ?? category }
-            } else if let category = problemWords.first(where: { $0.words.contains { matches(token, $0) } })?.category {
-                implied = implied ?? category
+            } else if problem == nil, let named = problems.first(where: { $0.words.contains { matches(token, $0) } }) {
+                problem = named
             }
             for character in PluginCharacter.allCases
             where !result.character.contains(character) && character.searchTerms.contains(where: { matches(token, $0) }) {
@@ -47,7 +51,9 @@ nonisolated enum AskFallback {
             if token.count >= 3, !stopWords.contains(token) { result.words.append(token) }
         }
         let space = result.character.contains { $0.group == .space } ? PluginCategory.reverb : nil
-        result.category = effect ?? implied ?? space ?? instrument
+        result.category = effect ?? problem?.category ?? space ?? instrument
+        // "compress a muddy vocal": the muddiness asks for EQ traits, not compressor ones.
+        if let problem, problem.category == result.category { result.prefer = problem.prefer }
         return result
     }
 
@@ -64,18 +70,6 @@ nonisolated enum AskFallback {
         return some.isEmpty ? items : some
     }
 
-    /// Words for a problem or goal rather than a kind of plugin.
-    private static let problemWords: [(category: PluginCategory, words: [String])] = [
-        (.eq, ["muddy", "mud", "boxy", "boomy", "honky", "nasal", "harsh", "dull", "resonance", "resonant"]),
-        (.compressor, ["glue", "level", "leveling", "levelling", "squash"]),
-        (.saturation, ["fatten", "fat", "thicken", "thick", "grit", "gritty", "dirt", "dirty", "crunch"]),
-        (.limiter, ["louder", "loudness", "loud", "peaks"]),
-        (.reverb, ["space", "ambience", "ambient", "depth"]),
-        (.stereo, ["wide", "wider", "widen", "narrow", "mono"]),
-        (.restoration, ["noise", "hiss", "hum", "clicks", "crackle"]),
-        (.transient, ["attack", "snap", "sustain"]),
-    ]
-
     /// Plugins in the question's category, those with more of its character (or emulating
     /// hardware it names) first. Empty when the question names neither a category nor a character.
     static func results(for question: String, in plugins: [Plugin], limit: Int = 50) -> [Plugin] {
@@ -84,10 +78,11 @@ nonisolated enum AskFallback {
         guard !reading.isEmpty || !hardwareKeys.isEmpty else { return [] }
 
         let wanted = Set(reading.character)
+        let preferred = Set(reading.prefer)
         var scored: [(plugin: Plugin, score: Int)] = []
         for plugin in plugins {
             if let category = reading.category, !plugin.categories.contains(category) { continue }
-            var score = 2 * wanted.intersection(plugin.character).count
+            var score = 2 * wanted.intersection(plugin.character).count + preferred.intersection(plugin.character).count
             if plugin.emulates.contains(where: { hardware in hardwareKeys.contains { hardware.matchKey.contains($0) } }) {
                 score += 3
             }

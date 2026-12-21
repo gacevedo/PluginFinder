@@ -59,16 +59,20 @@ nonisolated struct PluginCatalog: Sendable {
     /// small model chooses categories badly ("Fix muddy vocal" -> amps) but ranks well.
     ///
     /// Keeps one plugin per family (PluginFamily). Within the category, requires the question's character (see AskFallback.requiringCharacter),
-    /// then ranks by how much of it a plugin has, then by the question's words (a name,
+    /// then ranks by how much of it a plugin has, then by the character the named problem
+    /// prefers (knowledge base), then by the question's words (a name,
     /// tag or modeled hardware they match), then plugins whose main category it is, then
     /// third-party over Apple's built-in Audio Units, then dedicated over multi-purpose plugins.
     func candidates(for reading: AskInterpretation, limit: Int) -> [(ref: String, plugin: Plugin)] {
         guard let category = reading.category else { return [] }
         let wanted = Set(reading.character)
+        let preferred = Set(reading.prefer)
         let scored: [(index: Int, score: Int)] = plugins.indices.compactMap { index in
             let plugin = plugins[index]
             guard plugin.categories.contains(category) else { return nil }
             var score = 4 * wanted.intersection(plugin.character).count
+            // The problem's preferred character ("muddy" -> clean, linear phase): above name words.
+            score += 2 * preferred.intersection(plugin.character).count
             for word in reading.words {
                 let match = PluginSearch.score(word, plugin)
                 // 12+ is a name, hardware, category or character match; below that, tags and formats.
