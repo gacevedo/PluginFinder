@@ -1,6 +1,6 @@
 name: PluginFinder
 options:
-  bundleIdPrefix: com.pluginfinder
+  bundleIdPrefix: com.gabrielacevedo
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -30,7 +30,7 @@ targets:
         LSApplicationCategoryType: public.app-category.music
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.pluginfinder.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.gabrielacevedo.pluginfinder
 
   PluginFinderTests:
     type: bundle.unit-test
@@ -40,7 +40,7 @@ targets:
       - target: PluginFinder
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.pluginfinder.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.gabrielacevedo.pluginfinder.tests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:

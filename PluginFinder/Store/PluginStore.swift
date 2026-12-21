@@ -18,7 +18,7 @@ final class PluginStore {
     @ObservationIgnored private var watcher: FolderWatcher?
     @ObservationIgnored private var registrationObserver: NSObjectProtocol?
 
-    private static let log = Logger(subsystem: "com.pluginfinder.app", category: "store")
+    private static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.gabrielacevedo.pluginfinder", category: "store")
     private static let lastScanKey = "lastScan"
 
     init(container: ModelContainer? = PluginStore.makeContainer(), scanner: PluginScanner = PluginScanner()) {
