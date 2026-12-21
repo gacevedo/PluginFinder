@@ -14,13 +14,14 @@ Menu-bar macOS app (Swift/SwiftUI, Xcode 27, macOS 27, Apple Silicon, no sandbox
 
 ## M3: Ask in plain language (on device)
 - Foundation Models session with the tools searchPlugins and getPluginDetails, returning @Generable ranked suggestions
-- Each result: plugin, why it fits, suggested starting settings; streamed and offline; installed plugins only
+- Each result: an installed plugin with its own facts, ranked best first; streamed and offline
 - Fallback to the M2 filters when Apple Intelligence is unavailable
 
 ## M4: Cloud model (optional)
 - Provider protocol with Apple and Claude backends; API key stored in Keychain; on-device / cloud / automatic routing
 - Deeper plugin knowledge, plus suggestions for plugins you don't own, labelled "not installed"
 - Recipes: multi-plugin chains (e.g. vintage vocal = EQ → opto → tape)
+- Suggested starting settings and why each plugin fits (dropped from M3: the on-device model's were mostly wrong or repeated the card)
 
 ## M5: Insert on the selected track (DAW bridges)
 - Local engine API (socket/OSC) that the bridges call

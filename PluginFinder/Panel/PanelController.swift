@@ -4,9 +4,26 @@ import SwiftUI
 /// State shared between the panel window and its SwiftUI content.
 @Observable
 final class PanelState {
+    enum Mode { case search, ask }
+
+    var mode = Mode.search
     var query = ""
     var filter = PluginFilter()
     var selection = 0
+    let ask = AskModel()
+
+    /// Typing starts the selection over. Emptying the field also clears the Ask answers (and stops
+    /// a running one), so they never sit under a question that is gone. Edits that leave text keep
+    /// them until ↩, since a new answer takes several seconds.
+    func queryChanged() {
+        selection = 0
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { ask.reset() }
+    }
+
+    /// Esc stops a running answer first; otherwise it closes the panel.
+    func handleEscape(close: () -> Void) {
+        if ask.isRunning { ask.cancel() } else { close() }
+    }
 }
 
 /// Shows and hides the search panel over whatever app is in front.
@@ -26,8 +43,10 @@ final class PanelController {
     }
 
     func show() {
+        state.mode = .search
         state.query = ""
         state.filter = PluginFilter()
+        state.ask.reset()
         state.selection = 0
         position(panel) // creates the panel and its view on first use
         panel.makeKeyAndOrderFront(nil)
@@ -39,6 +58,7 @@ final class PanelController {
 
     func hide() {
         guard panel.isVisible else { return }
+        state.ask.cancel()
         panel.orderOut(nil)
     }
 
@@ -47,7 +67,7 @@ final class PanelController {
         let view = SearchPanelView(store: store, state: state, close: { [weak self] in self?.hide() })
         panel.contentView = NSHostingView(rootView: view)
         panel.onResignKey = { [weak self] in self?.hide() } // clicking back into the DAW dismisses it
-        panel.onCancel = { [weak self] in self?.hide() }
+        panel.onCancel = { [weak self] in self?.state.handleEscape { self?.hide() } }
         return panel
     }
 

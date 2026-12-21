@@ -19,6 +19,8 @@ struct SettingsView: View {
 private struct GeneralSettingsView: View {
     @Bindable var hotKeys: HotKeyManager
     let launchAtLogin: LaunchAtLogin
+    @AppStorage(AskSettings.enabledKey) private var askEnabled = true
+    @State private var askAvailability = AskAvailability.available
 
     var body: some View {
         Form {
@@ -60,10 +62,27 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(.orange)
                 }
             }
+
+            Section {
+                Toggle("Ask in plain language (⇥ in the panel)", isOn: $askEnabled)
+                switch askAvailability {
+                case .available:
+                    Text("Answers come from Apple Intelligence on this Mac and suggest installed plugins only.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                case .unavailable(let reason):
+                    Label("\(reason) Ask uses keyword matching until then.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                }
+            }
         }
         .formStyle(.grouped)
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear { launchAtLogin.refresh() }
+        .onAppear {
+            launchAtLogin.refresh()
+            askAvailability = AskAvailability.current
+        }
     }
 }

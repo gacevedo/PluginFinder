@@ -32,6 +32,12 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   vendor + name) and `PluginClassifier` (knowledge base > hardware + name keywords > AU/VST3 tags >
   weak hints > preset-name agreement; user edits replace the result). Add facts to the JSON before adding code rules.
 - `Search/`: type-ahead ranking and the category + character filter
+- `Ask/`: plain-language Ask and its keyword fallback. Code picks the candidates from the
+  question's keywords (category, problem words, named hardware/plugin/vendor, character); the
+  on-device model only ranks them, and answers are checked against the candidates.
+  The model's own `searchPlugins` tool is a last resort: left to choose, it picked wrong categories. The on-device
+  context is 4,096 tokens: keep tool schemas and outputs small, cap tool calls (`ToolBudget`), and
+  check changes against the live model, since unit tests can't run it
 - `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)

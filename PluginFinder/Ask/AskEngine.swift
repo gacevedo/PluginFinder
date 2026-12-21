@@ -1,0 +1,207 @@
+import Foundation
+import FoundationModels
+
+/// Whether the on-device model can answer, and if not, why in words the user can act on.
+nonisolated enum AskAvailability: Equatable, Sendable {
+    case available
+    case unavailable(String)
+
+    static var current: AskAvailability {
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            return .available
+        case .unavailable(.appleIntelligenceNotEnabled):
+            return .unavailable("Apple Intelligence is turned off. Turn it on in System Settings to ask in plain language.")
+        case .unavailable(.modelNotReady):
+            return .unavailable("The Apple Intelligence model is still downloading. Try again later.")
+        case .unavailable(.deviceNotEligible):
+            return .unavailable("This Mac doesn't support Apple Intelligence.")
+        case .unavailable:
+            return .unavailable("Apple Intelligence is unavailable.")
+        }
+    }
+}
+
+/// Answers a plain-language question with installed plugins on the on-device model.
+///
+/// When the question's keywords name an effect category ("muddy" -> EQ), the candidates are
+/// picked in code and the model only ranks them: given a searchPlugins tool, the
+/// small model often searched the wrong category ("Fix muddy vocal" -> amps). Questions naming
+/// hardware, a plugin, a vendor, an instrument type or a character get code-picked candidates too.
+/// The tool is left for a category with nothing installed ("tame sibilance" without a de-esser).
+///
+/// Suggested starting settings and one-line reasons were tried and removed: the on-device model's
+/// settings were mostly wrong for the plugin type (a threshold for an EQ), and its reasons repeated
+/// the card or misstated facts. Revisit with the cloud model (M4).
+///
+/// The model's context is 4,096 tokens. A getPluginDetails tool (tags, presets) was tried and
+/// dropped: its schema and the extra rounds it caused ran questions out of room.
+nonisolated enum AskEngine {
+    static let instructions = """
+        You help a music producer choose an audio plugin from the plugins installed on their Mac.
+        Call searchPlugins to find candidates; search once more only if the results don't fit. \
+        Suggest only plugins the tools returned, using their exact ref, best fit first.
+        If no installed plugin fits, return an empty list.
+        """
+
+    /// When the candidates are already in the prompt.
+    static let directInstructions = """
+        You help a music producer choose an audio plugin from the plugins installed on their Mac.
+        Pick the three to five candidates that best fit the request, using their exact ref, best fit first.
+        If no candidate fits, return an empty list.
+        """
+
+    /// Shown instead of calling the model for a question with nothing to go on.
+    static let unclear = "Describe a problem or a sound, such as “muddy vocal”, “vintage compressor” or “small room for drums”."
+
+    /// How one question is answered.
+    struct Plan: Sendable {
+        /// Code-picked candidates in the prompt, no tools; nil means the model searches with the tool.
+        var directPrompt: String?
+        /// The code-picked candidates' refs, best first, to fill out a short answer.
+        var ranked: [String] = []
+        var toolPrompt: String
+        var constraints: AskResolver.Constraints
+    }
+
+    static func plan(for question: String, catalog: PluginCatalog, limit: Int = 12) -> Plan {
+        let hint = AskFallback.interpret(question)
+        let request = "Request: \(question.trimmingCharacters(in: .whitespacesAndNewlines))"
+        var toolPrompt = request
+        // Instruments are left out of the check and the hint: in "1176 for drums" the drums are the material.
+        func direct(_ found: [(ref: String, plugin: Plugin)], _ heading: String, category: PluginCategory? = nil) -> Plan {
+            let lines = found.map { PluginCatalog.summaryLine(ref: $0.ref, plugin: $0.plugin) }
+            let prompt = "\(request)\nCandidates (\(heading)):\n" + lines.joined(separator: "\n")
+            return Plan(directPrompt: prompt, ranked: found.map(\.ref), toolPrompt: toolPrompt,
+                        constraints: .init(refs: Set(found.map(\.ref)), category: category))
+        }
+        guard let category = hint.category, !category.isInstrument else {
+            // Without an effect category, the code still picks: plugins named by hardware, name or
+            // vendor, then the instrument type, then the character. Left to search, the model
+            // answered "1176" with a bass amp and "something warm" with a bright plugin.
+            let named = catalog.namedMatches(for: hint, limit: limit)
+            if !named.isEmpty { return direct(named, "plugins named in the request") }
+            if let instrument = hint.category {
+                let found = catalog.candidates(for: hint, limit: limit)
+                if !found.isEmpty { return direct(found, candidateHeading(instrument, hint.character, found.map(\.plugin)), category: instrument) }
+            }
+            let characterFound = catalog.characterMatches(for: hint, limit: limit)
+            if !characterFound.isEmpty {
+                let names = hint.character.map(\.displayName).joined(separator: ", ").lowercased()
+                return direct(characterFound, "plugins with \(names) character")
+            }
+            return Plan(directPrompt: nil, toolPrompt: toolPrompt, constraints: .init())
+        }
+        toolPrompt += "\nKeyword hint: category \(category.rawValue)"
+        if !hint.character.isEmpty { toolPrompt += ", character " + hint.character.map(\.rawValue).joined(separator: ", ") }
+
+        let found = catalog.candidates(for: hint, limit: limit)
+        guard !found.isEmpty else {
+            // Nothing installed in that category: let the model look more widely, unchecked.
+            return Plan(directPrompt: nil, toolPrompt: toolPrompt, constraints: .init())
+        }
+        return direct(found, candidateHeading(category, hint.character, found.map(\.plugin)), category: category)
+    }
+
+    /// "Compressor plugins with vintage character", or what was relaxed when none have it all,
+    /// so the model doesn't claim a character the candidates lack.
+    static func candidateHeading(_ category: PluginCategory, _ character: [PluginCharacter], _ found: [Plugin]) -> String {
+        let plugins = "\(category.displayName) plugins"
+        guard !character.isEmpty else { return plugins }
+        let names = character.map(\.displayName).joined(separator: ", ").lowercased()
+        let wanted = Set(character)
+        if found.allSatisfy({ wanted.isSubset(of: $0.character) }) { return "\(plugins) with \(names) character" }
+        if found.allSatisfy({ wanted.isDisjoint(with: $0.character) }) { return "\(plugins); none installed has \(names) character" }
+        return "\(plugins); none installed has all of \(names), these have some"
+    }
+
+    /// Up to this many suggestions; a shorter answer from the model is filled from the code's ranking.
+    static let resultCount = 5
+
+    /// The model's picks first, then the code's ranked candidates it left out, up to `resultCount`.
+    /// The small model, asked only for refs, often picked one plugin or none.
+    static func filled(_ picks: [AskSuggestion], ranked: [String], catalog: PluginCatalog) -> [AskSuggestion] {
+        var result = Array(picks.prefix(resultCount))
+        for ref in ranked where result.count < resultCount {
+            guard let plugin = catalog.plugin(ref: ref), !result.contains(where: { $0.id == plugin.id }) else { continue }
+            result.append(AskSuggestion(plugin: plugin))
+        }
+        return result
+    }
+
+    /// Streams the suggestions as the model writes them; each element replaces the previous one.
+    static func answer(_ question: String, catalog: PluginCatalog) -> AsyncThrowingStream<[AskSuggestion], Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                let plan = plan(for: question, catalog: catalog)
+                var picks: [AskSuggestion] = []
+                func run(_ session: LanguageModelSession, _ prompt: String) async throws {
+                    let stream = session.streamResponse(
+                        to: prompt,
+                        generating: GeneratedSuggestions.self,
+                        options: GenerationOptions(maximumResponseTokens: 100)
+                    )
+                    for try await snapshot in stream {
+                        let refs = snapshot.content.refs ?? []
+                        picks = AskResolver.resolve(refs, in: catalog, constraints: plan.constraints)
+                        continuation.yield(picks)
+                    }
+                }
+
+                do {
+                    if let direct = plan.directPrompt {
+                        try await run(LanguageModelSession(instructions: directInstructions), direct)
+                        continuation.yield(filled(picks, ranked: plan.ranked, catalog: catalog))
+                    } else {
+                        let session = LanguageModelSession(
+                            tools: [SearchPluginsTool(catalog: catalog, budget: ToolBudget(calls: 2))],
+                            instructions: instructions
+                        )
+                        try await run(session, plan.toolPrompt)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// True when the question needed more context than the model has; the panel then shows
+    /// keyword matches instead of an error.
+    static func ranOutOfContext(_ error: Error) -> Bool {
+        if #available(macOS 27.0, *), let error = error as? LanguageModelError, case .contextSizeExceeded = error {
+            return true
+        }
+        if let error = error as? LanguageModelSession.GenerationError, case .exceededContextWindowSize = error {
+            return true
+        }
+        // Some failures arrive as a private error type whose text names the context window.
+        return String(describing: error).contains("context window")
+    }
+
+    /// A short message for a failed answer.
+    static func message(for error: Error) -> String {
+        if ranOutOfContext(error) { return tooLong }
+        if #available(macOS 27.0, *), let error = error as? LanguageModelError {
+            switch error {
+            case .guardrailViolation, .refusal: return declined
+            case .unsupportedLanguageOrLocale: return language
+            default: break
+            }
+        }
+        if let error = error as? LanguageModelSession.GenerationError {
+            switch error {
+            case .guardrailViolation, .refusal: return declined
+            case .unsupportedLanguageOrLocale: return language
+            default: break
+            }
+        }
+        return "The answer failed: \(error.localizedDescription)"
+    }
+
+    private static let tooLong = "The on-device model ran out of room for this question."
+    private static let declined = "The on-device model declined to answer. Try rewording the question."
+    private static let language = "The on-device model doesn't support this language yet."
+}

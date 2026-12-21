@@ -10,42 +10,52 @@ struct SearchPanelView: View {
         PluginSearch.results(for: state.query, in: store.plugins, filter: state.filter, limit: .max)
     }
 
+    /// What the arrow keys and return act on in the current mode.
+    private var items: [Plugin] {
+        state.mode == .search ? results : state.ask.plugins
+    }
+
     var body: some View {
         let results = results
         VStack(spacing: 0) {
             searchField(results)
-            FilterBar(plugins: store.plugins, filter: $state.filter)
-            Divider()
-            resultList(results)
+            if state.mode == .search {
+                FilterBar(plugins: store.plugins, filter: $state.filter)
+                Divider()
+                resultList(results)
+            } else {
+                Divider()
+                AskResultsView(ask: state.ask, selection: $state.selection, copyName: copyName)
+            }
             Divider()
             footer(results)
         }
         .frame(minWidth: 480, minHeight: 280)
         .background(.regularMaterial)
-        .onChange(of: state.query) { state.selection = 0 }
+        .onChange(of: state.query) { state.queryChanged() }
         .onChange(of: state.filter) { state.selection = 0 }
         .onChange(of: store.plugins) { state.selection = min(state.selection, max(results.count - 1, 0)) }
-        .onExitCommand(perform: close)
+        .onExitCommand { state.handleEscape(close: close) }
     }
 
     // MARK: - Search field
 
     private func searchField(_ results: [Plugin]) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: state.mode == .search ? "magnifyingglass" : "sparkles")
                 .font(.title2)
-                .foregroundStyle(.secondary)
-            TextField("Search your plugins…", text: $state.query)
+                .foregroundStyle(state.mode == .search ? Color.secondary : Color.accentColor)
+                .frame(width: 26)
+            TextField(state.mode == .search ? "Search your plugins…" : "Describe what you need…", text: $state.query)
                 .textFieldStyle(.plain)
                 .font(.title2)
                 .onKeyPress(.downArrow) { move(1, in: results) }
                 .onKeyPress(.upArrow) { move(-1, in: results) }
+                .onKeyPress(.tab) { toggleMode() }
                 .onKeyPress(keys: [.return]) { press in
-                    guard let plugin = selected(in: results) else { return .handled }
-                    press.modifiers.contains(.command) ? reveal(plugin) : copyName(plugin)
-                    return .handled
+                    handleReturn(command: press.modifiers.contains(.command), in: results)
                 }
-            if store.isScanning {
+            if store.isScanning || state.ask.isRunning {
                 ProgressView().controlSize(.small)
             }
         }
@@ -94,6 +104,11 @@ struct SearchPanelView: View {
         }
     }
 
+    /// A query of three or more words reads as a question for Ask mode.
+    private var queryIsQuestion: Bool {
+        AskSettings.isEnabled && state.query.split(whereSeparator: \.isWhitespace).count >= 3
+    }
+
     private var emptyTitle: String {
         if store.isScanning, store.plugins.isEmpty { return "Scanning plugins…" }
         return store.plugins.isEmpty ? "No plugins found" : "No matches"
@@ -101,6 +116,9 @@ struct SearchPanelView: View {
 
     private var emptyMessage: String {
         if store.isScanning, store.plugins.isEmpty { return "Looking for AU, VST3, CLAP and AAX plugins." }
+        if queryIsQuestion, !store.plugins.isEmpty {
+            return "Press ↩ to ask: “\(state.query.trimmingCharacters(in: .whitespaces))”"
+        }
         return store.plugins.isEmpty
             ? "PluginFinder looks in the standard Audio Units, VST3, CLAP and AAX folders."
             : state.filter.isEmpty
@@ -112,13 +130,24 @@ struct SearchPanelView: View {
 
     private func footer(_ results: [Plugin]) -> some View {
         HStack(spacing: 14) {
-            Text(state.query.isEmpty && state.filter.isEmpty
-                 ? "\(store.plugins.count) plugins"
-                 : "\(results.count) of \(store.plugins.count)")
+            if state.mode == .search {
+                Text(state.query.isEmpty && state.filter.isEmpty
+                     ? "\(store.plugins.count) plugins"
+                     : "\(results.count) of \(store.plugins.count)")
+            } else {
+                Text(state.ask.isRunning ? "Thinking on device…" : "Ask · installed plugins only")
+            }
             Spacer()
-            KeyHint(key: "↩", label: "Copy name")
-            KeyHint(key: "⌘↩", label: "Show in Finder")
-            KeyHint(key: "esc", label: "Close")
+            if AskSettings.isEnabled {
+                KeyHint(key: "⇥", label: state.mode == .search ? "Ask" : "Search")
+            }
+            if state.mode == .ask, state.ask.plugins.isEmpty || isNewQuestion {
+                KeyHint(key: "↩", label: "Ask")
+            } else {
+                KeyHint(key: "↩", label: "Copy name")
+                KeyHint(key: "⌘↩", label: "Show in Finder")
+            }
+            KeyHint(key: "esc", label: state.ask.isRunning ? "Stop" : "Close")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -129,13 +158,53 @@ struct SearchPanelView: View {
     // MARK: - Actions
 
     private func selected(in results: [Plugin]) -> Plugin? {
-        results.indices.contains(state.selection) ? results[state.selection] : nil
+        let items = state.mode == .search ? results : items
+        return items.indices.contains(state.selection) ? items[state.selection] : nil
     }
 
     private func move(_ delta: Int, in results: [Plugin]) -> KeyPress.Result {
-        guard !results.isEmpty else { return .handled }
-        state.selection = min(max(state.selection + delta, 0), results.count - 1)
+        let items = state.mode == .search ? results : items
+        guard !items.isEmpty else { return .handled }
+        state.selection = min(max(state.selection + delta, 0), items.count - 1)
         return .handled
+    }
+
+    /// True when the text in the field isn't the question the Ask results answer.
+    private var isNewQuestion: Bool {
+        state.query.trimmingCharacters(in: .whitespacesAndNewlines) != state.ask.question
+    }
+
+    private func toggleMode() -> KeyPress.Result {
+        guard AskSettings.isEnabled else { return .ignored }
+        state.mode = state.mode == .search ? .ask : .search
+        state.selection = 0
+        return .handled
+    }
+
+    /// Return copies the selected plugin (⌘ shows it in Finder). In Ask mode it sends a new
+    /// question; in search mode, a question with no matches is sent to Ask mode.
+    private func handleReturn(command: Bool, in results: [Plugin]) -> KeyPress.Result {
+        switch state.mode {
+        case .search:
+            if results.isEmpty, queryIsQuestion, !store.plugins.isEmpty {
+                state.mode = .ask
+                sendQuestion()
+                return .handled
+            }
+        case .ask:
+            if isNewQuestion || state.ask.phase == .idle {
+                sendQuestion()
+                return .handled
+            }
+        }
+        guard let plugin = selected(in: results) else { return .handled }
+        command ? reveal(plugin) : copyName(plugin)
+        return .handled
+    }
+
+    private func sendQuestion() {
+        state.selection = 0
+        state.ask.ask(state.query, plugins: store.plugins)
     }
 
     /// Copies the plugin name so it can be pasted into the DAW's plugin search.
@@ -152,7 +221,7 @@ struct SearchPanelView: View {
     }
 }
 
-private struct PluginRow: View {
+struct PluginRow: View {
     let plugin: Plugin
     let isSelected: Bool
 
@@ -200,7 +269,7 @@ private struct PluginRow: View {
     }
 }
 
-private struct FormatBadge: View {
+struct FormatBadge: View {
     let format: PluginFormat
     let isSelected: Bool
 
