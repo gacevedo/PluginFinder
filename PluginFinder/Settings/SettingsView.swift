@@ -1,0 +1,69 @@
+import ServiceManagement
+import SwiftUI
+
+/// The Settings window (⌘,). Add a tab per area as settings grow, e.g. format filters.
+struct SettingsView: View {
+    let hotKeys: HotKeyManager
+    let launchAtLogin: LaunchAtLogin
+
+    var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") {
+                GeneralSettingsView(hotKeys: hotKeys, launchAtLogin: launchAtLogin)
+            }
+        }
+        .frame(width: 460)
+    }
+}
+
+private struct GeneralSettingsView: View {
+    @Bindable var hotKeys: HotKeyManager
+    let launchAtLogin: LaunchAtLogin
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Launch at login", isOn: Binding(
+                    get: { launchAtLogin.isOn },
+                    set: { launchAtLogin.setOn($0) }
+                ))
+                if launchAtLogin.status == .requiresApproval {
+                    HStack {
+                        Text("Allow PluginFinder in Login Items to finish turning this on.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Login Items") { SMAppService.openSystemSettingsLoginItems() }
+                    }
+                }
+                if let error = launchAtLogin.errorMessage {
+                    Text(error)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            Section {
+                Picker("Search shortcut", selection: $hotKeys.choice) {
+                    ForEach(HotKeyChoice.allCases) { Text($0.symbol).tag($0) }
+                }
+                if hotKeys.isRegistered {
+                    Text("If the panel doesn't open, another app may use this shortcut. Pick a different one.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Label(
+                        "\(hotKeys.choice.symbol) couldn't be registered. Choose a different shortcut.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear { launchAtLogin.refresh() }
+    }
+}

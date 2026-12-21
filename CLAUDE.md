@@ -26,4 +26,6 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 - `Scanning/`: AU registry scan, bundle scan (VST3/CLAP/AAX), cross-format merge, FSEvents watcher
 - `Store/`: `PluginStore` (observable inventory, rescans) and its SwiftData cache
 - `Search/`: type-ahead ranking
-- `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key
+- `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
+  shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
+- `Settings/`: Settings window (⌘,) with tabs; launch at login via SMAppService

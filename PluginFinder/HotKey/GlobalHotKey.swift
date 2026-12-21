@@ -6,9 +6,12 @@ final class GlobalHotKey {
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
     private let action: () -> Void
+    /// False when the system refused the shortcut. Carbon accepts shortcuts that other apps or
+    /// macOS (⌘Space) already use, so true does not mean the key presses will reach us.
+    private(set) var isRegistered = false
 
-    /// Defaults to ⌥Space.
-    init(keyCode: Int = kVK_Space, modifiers: Int = optionKey, action: @escaping () -> Void) {
+    /// `modifiers` uses Carbon flags (optionKey, cmdKey…).
+    init(keyCode: Int, modifiers: Int, action: @escaping () -> Void) {
         self.action = action
 
         var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -28,7 +31,8 @@ final class GlobalHotKey {
             UInt32(keyCode), UInt32(modifiers), id,
             GetApplicationEventTarget(), 0, &hotKeyRef
         )
-        if status != noErr {
+        isRegistered = status == noErr
+        if !isRegistered {
             NSLog("PluginFinder: could not register global hot key (status \(status))")
         }
     }
