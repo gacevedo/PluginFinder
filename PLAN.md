@@ -1,6 +1,6 @@
 # PluginFinder: milestone plan
 
-Menu-bar macOS app in /Users/gacevedo/Development/PluginFinder (Swift/SwiftUI, Xcode 27, macOS 27, Apple Silicon, no sandbox for now). The app is the engine: it scans plugins, holds the knowledge base and runs the AI. You reach it through a floating panel (a global hotkey over any DAW) and later through DAW bridges and a wrapper plugin.
+Menu-bar macOS app (Swift/SwiftUI, Xcode 27, macOS 27, Apple Silicon, no sandbox for now). The app is the engine: it scans plugins, holds the knowledge base and runs the AI. You reach it through a floating panel (a global hotkey over any DAW) and later through DAW bridges and a wrapper plugin.
 
 ## M1: Menu-bar inventory and quick search (no AI yet)
 - Menu-bar app (no Dock icon) with a global hotkey (⌥Space) that opens a floating panel above the DAW
