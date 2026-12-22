@@ -11,6 +11,9 @@ struct SettingsView: View {
             Tab("General", systemImage: "gearshape") {
                 GeneralSettingsView(hotKeys: hotKeys, launchAtLogin: launchAtLogin)
             }
+            Tab("Cloud", systemImage: "cloud") {
+                CloudSettingsView()
+            }
         }
         .frame(width: 460)
     }
@@ -67,7 +70,7 @@ private struct GeneralSettingsView: View {
                 Toggle("Ask in plain language (⇥ in the panel)", isOn: $askEnabled)
                 switch askAvailability {
                 case .available:
-                    Text("Answers come from Apple Intelligence on this Mac and suggest installed plugins only.")
+                    Text("Answers suggest installed plugins only. Choose the model in the Cloud tab.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 case .unavailable(let reason):

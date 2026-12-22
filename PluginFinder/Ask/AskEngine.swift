@@ -187,6 +187,7 @@ nonisolated enum AskEngine {
 
     /// A short message for a failed answer.
     static func message(for error: Error) -> String {
+        if let error = error as? ClaudeError { return error.errorDescription ?? "Claude's answer failed." }
         if ranOutOfContext(error) { return tooLong }
         if #available(macOS 27.0, *), let error = error as? LanguageModelError {
             switch error {

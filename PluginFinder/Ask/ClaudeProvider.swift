@@ -1,0 +1,264 @@
+import Foundation
+
+/// The Claude models offered in Settings.
+nonisolated enum ClaudeModel: String, CaseIterable, Identifiable, Sendable {
+    case opus = "claude-opus-5-5"
+    case sonnet = "claude-sonnet-5-5"
+    case haiku = "claude-haiku-5-5"
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .opus: "Claude Opus 5.5 (best answers)"
+        case .sonnet: "Claude Sonnet 5.5"
+        case .haiku: "Claude Haiku 5.5 (fastest, cheapest)"
+        }
+    }
+
+    /// Opus and Sonnet can hand a request their safety classifiers decline to another model,
+    /// server side; Haiku has no such fallback.
+    var hasServerFallback: Bool { self != .haiku }
+
+    static let defaultsKey = "claudeModel"
+
+    static var current: ClaudeModel {
+        UserDefaults.standard.string(forKey: defaultsKey).flatMap(ClaudeModel.init(rawValue:)) ?? .opus
+    }
+}
+
+/// Why a Claude answer failed, in words the user can act on.
+nonisolated enum ClaudeError: Error, Equatable, LocalizedError {
+    case missingKey
+    case unauthorized
+    case billing
+    case rateLimited(String)
+    case overloaded
+    case offline
+    case refusal
+    case badAnswer
+    case server(Int, String)
+
+    var errorDescription: String? {
+        switch self {
+        case .missingKey: "Ask is set to use Claude, but no API key is saved. Add one in Settings › Cloud."
+        case .unauthorized: "Claude didn't accept the API key. Check it in Settings › Cloud."
+        case .billing: "The Claude account has no credits left. Add some in the Claude Console."
+        case .rateLimited(let message): message.isEmpty ? "Too many Claude requests. Try again in a moment." : message
+        case .overloaded: "Claude is busy right now. Try again in a moment."
+        case .offline: "Claude can't be reached. Check the internet connection."
+        case .refusal: "Claude declined to answer. Try rewording the question."
+        case .badAnswer: "Claude's answer couldn't be read. Try again."
+        case .server(let status, let message): "Claude returned an error (\(status)): \(message)"
+        }
+    }
+
+    /// The API's error status and body, mapped to a case.
+    static func from(status: Int, body: Data) -> ClaudeError {
+        let error = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["error"] as? [String: Any]
+        let type = error?["type"] as? String
+        let message = error?["message"] as? String ?? HTTPURLResponse.localizedString(forStatusCode: status)
+        switch (status, type) {
+        case (401, _), (_, "authentication_error"): return .unauthorized
+        case (402, _), (_, "billing_error"): return .billing
+        case (429, _), (_, "rate_limit_error"): return .rateLimited(message)
+        case (529, _), (_, "overloaded_error"): return .overloaded
+        default: return .server(status, message)
+        }
+    }
+
+    static func from(_ error: URLError) -> ClaudeError {
+        switch error.code {
+        case .cancelled: .server(0, "Cancelled")
+        default: .offline
+        }
+    }
+}
+
+/// The Messages API request and streamed response, kept free of networking so tests can check them.
+nonisolated enum ClaudeAPI {
+    static let messagesURL = URL(string: "https://api.anthropic.com/v1/messages")!
+    static let modelsURL = URL(string: "https://api.anthropic.com/v1/models?limit=1")!
+    static let version = "2026-10-21"
+    static let fallbackBeta = "server-side-fallback-2026-07-01"
+
+    static let instructions = """
+        You help a music producer choose an audio plugin from the plugins installed on their Mac.
+        Pick up to five plugins from the list that best fit the request, best fit first, using their exact ref (such as p12).
+        Judge fit from what each plugin is: its category, character, modeled hardware and the producer's own tags.
+        Prefer a few plugins that clearly fit over a full list. If none fits, return an empty list.
+        """
+
+    /// The answer's shape, enforced by structured outputs.
+    static var answerSchema: [String: Any] { [
+        "type": "object",
+        "properties": [
+            "refs": [
+                "type": "array",
+                "items": ["type": "string"],
+                "description": "Refs of the plugins that fit the request, exactly as listed, best fit first",
+            ],
+        ],
+        "required": ["refs"],
+        "additionalProperties": false,
+    ] }
+
+    static func headers(key: String, model: ClaudeModel?) -> [String: String] {
+        var headers = ["x-api-key": key, "anthropic-version": version, "content-type": "application/json"]
+        if model?.hasServerFallback == true { headers["anthropic-beta"] = fallbackBeta }
+        return headers
+    }
+
+    static func body(prompt: String, model: ClaudeModel) -> [String: Any] {
+        var body: [String: Any] = [
+            "model": model.rawValue,
+            "max_tokens": 16000,
+            "stream": true,
+            "system": instructions,
+            "messages": [["role": "user", "content": prompt]],
+            // Ranking a short list needs little thought; low effort keeps the panel quick.
+            "output_config": [
+                "effort": "low",
+                "format": ["type": "json_schema", "schema": answerSchema],
+            ],
+        ]
+        if model.hasServerFallback { body["fallbacks"] = "default" }
+        return body
+    }
+
+    static func request(prompt: String, model: ClaudeModel, key: String) throws -> URLRequest {
+        var request = URLRequest(url: messagesURL, timeoutInterval: 60)
+        request.httpMethod = "POST"
+        for (field, value) in headers(key: key, model: model) { request.setValue(value, forHTTPHeaderField: field) }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body(prompt: prompt, model: model))
+        return request
+    }
+
+    /// Up to this many installed plugins go in a prompt when the code picked no candidates.
+    static let inventoryLimit = 400
+
+    /// What one question sends: the code-picked candidates when there are some, as the on-device
+    /// model gets them; otherwise the installed plugins, which the larger context can hold.
+    static func prompt(for question: String, catalog: PluginCatalog) -> (prompt: String, constraints: AskResolver.Constraints) {
+        let plan = AskEngine.plan(for: question, catalog: catalog)
+        if let direct = plan.directPrompt { return (direct, plan.constraints) }
+        let lines = catalog.plugins.indices.prefix(inventoryLimit).map {
+            PluginCatalog.summaryLine(ref: PluginCatalog.ref(for: $0), plugin: catalog.plugins[$0])
+        }
+        let request = "Request: \(question.trimmingCharacters(in: .whitespacesAndNewlines))"
+        return (request + "\nInstalled plugins:\n" + lines.joined(separator: "\n"), .init())
+    }
+
+    /// One server-sent event of the streamed response.
+    enum Event: Equatable {
+        case text(String)
+        case stop(String)
+        case failure(ClaudeError)
+        case other
+    }
+
+    /// Reads one line of the event stream; only `data:` lines carry anything.
+    static func event(fromLine line: String) -> Event? {
+        guard line.hasPrefix("data:") else { return nil }
+        let json = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] else { return nil }
+        switch object["type"] as? String {
+        case "content_block_delta":
+            let delta = object["delta"] as? [String: Any]
+            guard delta?["type"] as? String == "text_delta", let text = delta?["text"] as? String else { return .other }
+            return .text(text)
+        case "message_delta":
+            guard let reason = (object["delta"] as? [String: Any])?["stop_reason"] as? String else { return .other }
+            return .stop(reason)
+        case "error":
+            let error = object["error"] as? [String: Any]
+            let type = error?["type"] as? String
+            let message = error?["message"] as? String ?? "Unknown error"
+            return .failure(type == "overloaded_error" ? .overloaded : .server(200, message))
+        default:
+            return .other
+        }
+    }
+
+    /// The refs written so far. A ref counts once its closing quote has arrived, so a streaming
+    /// "p1" isn't read as p1 when the model is writing p12.
+    static func refs(inPartialAnswer text: String) -> [String] {
+        if let data = text.data(using: .utf8),
+           let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let refs = object["refs"] as? [String] {
+            return refs
+        }
+        return text.matches(of: #/"(p\d+)"/#).map { String($0.output.1) }
+    }
+}
+
+/// Answers Ask questions with Claude over the Messages API. Swift has no official Anthropic SDK,
+/// so this speaks HTTPS directly.
+nonisolated struct ClaudeProvider: AskProvider {
+    let key: String
+    var model: ClaudeModel = .current
+    var session: URLSession = .shared
+
+    func answer(_ question: String, catalog: PluginCatalog) -> AsyncThrowingStream<[AskSuggestion], Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (prompt, constraints) = ClaudeAPI.prompt(for: question, catalog: catalog)
+                    let request = try ClaudeAPI.request(prompt: prompt, model: model, key: key)
+                    let (bytes, response) = try await session.bytes(for: request)
+                    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard status == 200 else {
+                        var body = Data()
+                        for try await byte in bytes { body.append(byte) }
+                        throw ClaudeError.from(status: status, body: body)
+                    }
+
+                    var text = ""
+                    var picks: [AskSuggestion] = []
+                    var stopReason: String?
+                    for try await line in bytes.lines {
+                        switch ClaudeAPI.event(fromLine: line) {
+                        case .text(let delta):
+                            text += delta
+                            let resolved = AskResolver.resolve(ClaudeAPI.refs(inPartialAnswer: text), in: catalog, constraints: constraints)
+                            if resolved != picks {
+                                picks = resolved
+                                continuation.yield(picks)
+                            }
+                        case .stop(let reason):
+                            stopReason = reason
+                        case .failure(let error):
+                            throw error
+                        case .other, nil:
+                            break
+                        }
+                    }
+                    if stopReason == "refusal" { throw ClaudeError.refusal }
+                    if picks.isEmpty, stopReason != "end_turn" { throw ClaudeError.badAnswer }
+                    continuation.yield(picks)
+                    continuation.finish()
+                } catch let error as URLError where error.code != .cancelled {
+                    continuation.finish(throwing: ClaudeError.from(error))
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Checks a key with a free request (listing one model).
+    static func check(key: String, session: URLSession = .shared) async -> Result<Void, ClaudeError> {
+        var request = URLRequest(url: ClaudeAPI.modelsURL, timeoutInterval: 20)
+        for (field, value) in ClaudeAPI.headers(key: key, model: nil) { request.setValue(value, forHTTPHeaderField: field) }
+        do {
+            let (data, response) = try await session.data(for: request)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            return status == 200 ? .success(()) : .failure(ClaudeError.from(status: status, body: data))
+        } catch let error as URLError {
+            return .failure(ClaudeError.from(error))
+        } catch {
+            return .failure(.server(0, error.localizedDescription))
+        }
+    }
+}

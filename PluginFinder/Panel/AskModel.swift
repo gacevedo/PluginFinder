@@ -10,8 +10,8 @@ nonisolated enum AskSettings {
     }
 }
 
-/// The panel's Ask mode: one question at a time, answered by the on-device model or, when it is
-/// unavailable, by the keyword fallback.
+/// The panel's Ask mode: one question at a time, answered by Claude or the on-device model
+/// (AskRoute), or by the keyword fallback when the on-device model is unavailable.
 @Observable
 final class AskModel {
     enum Phase: Equatable {
@@ -54,15 +54,33 @@ final class AskModel {
             return
         }
 
+        let route = AskRoute.current
+        let key = APIKeyStore.claude.read()
+        switch route.backend(hasKey: key != nil) {
+        case .missingKey:
+            phase = .failed(ClaudeError.missingKey.errorDescription ?? "")
+        case .claude:
+            // In Automatic mode an unreachable Claude falls back to the on-device model.
+            run(question, provider: ClaudeProvider(key: key ?? ""), catalog: catalog, plugins: plugins,
+                fallBackToDevice: route == .automatic)
+        case .apple:
+            askOnDevice(question, catalog: catalog, plugins: plugins)
+        }
+    }
+
+    private func askOnDevice(_ question: String, catalog: PluginCatalog, plugins: [Plugin]) {
         if case .unavailable(let reason) = AskAvailability.current {
             showFallback(question, plugins: plugins, reason: reason)
             return
         }
+        run(question, provider: AppleProvider(), catalog: catalog, plugins: plugins, fallBackToDevice: false)
+    }
 
+    private func run(_ question: String, provider: some AskProvider, catalog: PluginCatalog, plugins: [Plugin], fallBackToDevice: Bool) {
         phase = .running
         task = Task { [weak self] in
             do {
-                for try await suggestions in AskEngine.answer(question, catalog: catalog) {
+                for try await suggestions in provider.answer(question, catalog: catalog) {
                     self?.suggestions = suggestions
                 }
                 guard !Task.isCancelled else { return }
@@ -71,7 +89,9 @@ final class AskModel {
                 // A newer question or esc replaced this one.
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                if AskEngine.ranOutOfContext(error), suggestions.isEmpty {
+                if fallBackToDevice, error as? ClaudeError == .offline, suggestions.isEmpty {
+                    askOnDevice(question, catalog: catalog, plugins: plugins)
+                } else if AskEngine.ranOutOfContext(error), suggestions.isEmpty {
                     showFallback(question, plugins: plugins, reason: AskEngine.message(for: error))
                 } else {
                     phase = .failed(AskEngine.message(for: error))

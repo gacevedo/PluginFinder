@@ -1,0 +1,138 @@
+import Foundation
+import Testing
+@testable import PluginFinder
+
+struct ClaudeProviderTests {
+    private func plugin(_ name: String, _ vendor: String, _ categories: [PluginCategory], _ character: [PluginCharacter] = []) -> Plugin {
+        var plugin = Plugin(id: "\(vendor)|\(name)", name: name, vendor: vendor, version: nil, formats: [.au],
+                            tags: [], kind: .effect, locations: [])
+        plugin.categories = categories
+        plugin.character = character
+        return plugin
+    }
+
+    private var catalog: PluginCatalog {
+        PluginCatalog(plugins: [
+            plugin("Pro-C 2", "FabFilter", [.compressor], [.clean, .modern]),
+            plugin("CLA-2A", "Waves", [.compressor], [.opto, .vintage, .colored]),
+            plugin("Decapitator", "Soundtoys", [.saturation], [.analog, .colored]),
+        ])
+    }
+
+    // MARK: - Routing
+
+    @Test func routesByChoiceAndKey() {
+        #expect(AskRoute.automatic.backend(hasKey: true) == .claude)
+        #expect(AskRoute.automatic.backend(hasKey: false) == .apple)
+        #expect(AskRoute.onDevice.backend(hasKey: true) == .apple)
+        #expect(AskRoute.cloud.backend(hasKey: true) == .claude)
+        #expect(AskRoute.cloud.backend(hasKey: false) == .missingKey)
+    }
+
+    // MARK: - Request
+
+    @Test func requestAsksForJSONAtLowEffortWithFallback() throws {
+        let body = ClaudeAPI.body(prompt: "Request: x", model: .opus)
+        #expect(body["model"] as? String == "claude-opus-5-5")
+        #expect(body["stream"] as? Bool == true)
+        #expect(body["fallbacks"] as? String == "default")
+        #expect(body["thinking"] == nil)
+        let config = try #require(body["output_config"] as? [String: Any])
+        #expect(config["effort"] as? String == "low")
+        #expect((config["format"] as? [String: Any])?["type"] as? String == "json_schema")
+        #expect(ClaudeAPI.headers(key: "k", model: .opus)["anthropic-beta"] == ClaudeAPI.fallbackBeta)
+        #expect(ClaudeAPI.headers(key: "k", model: .opus)["anthropic-version"] == "2026-10-21")
+        // The body must serialize: JSONSerialization throws on anything it can't encode.
+        _ = try ClaudeAPI.request(prompt: "Request: x", model: .opus, key: "k")
+    }
+
+    @Test func haikuHasNoServerFallback() {
+        #expect(ClaudeAPI.body(prompt: "x", model: .haiku)["fallbacks"] == nil)
+        #expect(ClaudeAPI.headers(key: "k", model: .haiku)["anthropic-beta"] == nil)
+    }
+
+    @Test func promptCarriesCodePickedCandidates() {
+        let (prompt, constraints) = ClaudeAPI.prompt(for: "vintage compressor", catalog: catalog)
+        #expect(prompt.contains("CLA-2A"))
+        #expect(!prompt.contains("Decapitator"))
+        #expect(constraints.category == .compressor)
+    }
+
+    // MARK: - Response
+
+    @Test func readsStreamEvents() {
+        #expect(ClaudeAPI.event(fromLine: "event: content_block_delta") == nil)
+        #expect(ClaudeAPI.event(fromLine: #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"re"}}"#) == .text(#"{"re"#))
+        #expect(ClaudeAPI.event(fromLine: #"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}}"#) == .other)
+        #expect(ClaudeAPI.event(fromLine: #"data: {"type":"message_delta","delta":{"stop_reason":"refusal"}}"#) == .stop("refusal"))
+        #expect(ClaudeAPI.event(fromLine: #"data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#) == .failure(.overloaded))
+    }
+
+    @Test func readsOnlyFinishedRefsFromAPartialAnswer() {
+        #expect(ClaudeAPI.refs(inPartialAnswer: #"{"refs":["p2","p1"#) == ["p2"])
+        #expect(ClaudeAPI.refs(inPartialAnswer: #"{"refs":["p2","p12"]}"#) == ["p2", "p12"])
+        #expect(ClaudeAPI.refs(inPartialAnswer: "") == [])
+    }
+
+    @Test func mapsHTTPErrors() {
+        let body = Data(#"{"type":"error","error":{"type":"rate_limit_error","message":"Slow down"}}"#.utf8)
+        #expect(ClaudeError.from(status: 401, body: Data()) == .unauthorized)
+        #expect(ClaudeError.from(status: 429, body: body) == .rateLimited("Slow down"))
+        #expect(ClaudeError.from(status: 529, body: Data()) == .overloaded)
+        #expect(ClaudeError.from(URLError(.notConnectedToInternet)) == .offline)
+    }
+
+    // MARK: - End to end, against a stubbed server
+
+    private var stubSession: URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ClaudeStub.self]
+        return URLSession(configuration: configuration)
+    }
+
+    @Test func streamsResolvedSuggestions() async throws {
+        let provider = ClaudeProvider(key: "good", model: .opus, session: stubSession)
+        var last: [AskSuggestion] = []
+        for try await suggestions in provider.answer("compressor for vocals", catalog: catalog) { last = suggestions }
+        // p3 (Decapitator) is outside the compressor candidates and is dropped.
+        #expect(last.map(\.plugin.name) == ["CLA-2A", "Pro-C 2"])
+    }
+
+    @Test func reportsARejectedKey() async {
+        let provider = ClaudeProvider(key: "bad", model: .opus, session: stubSession)
+        await #expect(throws: ClaudeError.unauthorized) {
+            for try await _ in provider.answer("vintage compressor", catalog: catalog) {}
+        }
+    }
+}
+
+/// Answers by API key: "good" streams an answer, anything else is rejected.
+nonisolated final class ClaudeStub: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let good = request.value(forHTTPHeaderField: "x-api-key") == "good"
+        let body = good ? Self.stream : #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#
+        let response = HTTPURLResponse(url: request.url!, statusCode: good ? 200 : 401, httpVersion: "HTTP/1.1",
+                                       headerFields: ["content-type": good ? "text/event-stream" : "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+
+    private static let stream = [
+        #"event: message_start"#,
+        #"data: {"type":"message_start","message":{"id":"msg_1","type":"message"}}"#,
+        "",
+        #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+        #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"refs\":[\"p2\","}}"#,
+        #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\"p3\",\"p1\"]}"}}"#,
+        #"data: {"type":"content_block_stop","index":0}"#,
+        #"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":12}}"#,
+        #"data: {"type":"message_stop"}"#,
+        "",
+    ].joined(separator: "\n")
+}

@@ -37,7 +37,11 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   on-device model only ranks them, and answers are checked against the candidates.
   The model's own `searchPlugins` tool is a last resort: left to choose, it picked wrong categories. The on-device
   context is 4,096 tokens: keep tool schemas and outputs small, cap tool calls (`ToolBudget`), and
-  check changes against the live model, since unit tests can't run it
+  check changes against the live model, since unit tests can't run it.
+  `AskProvider` has two backends: `AppleProvider` (on device) and `ClaudeProvider` (Messages API
+  over raw HTTPS, since Swift has no official SDK; key in the Keychain via `APIKeyStore`). `AskRoute`
+  (Settings › Cloud) chooses between them. Claude gets the same code-picked candidates, or the
+  installed list when there are none.
 - `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
