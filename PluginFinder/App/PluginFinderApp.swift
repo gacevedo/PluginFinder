@@ -2,6 +2,15 @@ import AppKit
 import SwiftUI
 
 @main
+enum Main {
+    static func main() {
+        #if DEBUG
+        if CoverageReport.runFromCommandLine() { return }
+        #endif
+        PluginFinderApp.main()
+    }
+}
+
 struct PluginFinderApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 

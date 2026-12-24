@@ -18,6 +18,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   commit `PluginFinder.xcodeproj`.
 - `make test` runs the tests; `make run` builds, quits any running copy and launches the app.
   Both regenerate the project first. Underlying test command: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
+- `make coverage` scans this machine and writes `build/coverage.md`: every plugin, where its category
+  came from, and which have no knowledge-base entry (Debug builds only).
 - Swift 6 with MainActor default isolation. Mark pure model/scanning/search types `nonisolated`
   and keep them free of UI so they can be tested and run off the main actor.
 - Tests use Swift Testing. Scanners take their root folders as parameters so tests use fixture bundles.

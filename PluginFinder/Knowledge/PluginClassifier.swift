@@ -1,10 +1,28 @@
 import Foundation
 
+/// The evidence that decided a plugin's categories, most trusted first.
+nonisolated enum CategorySource: String, CaseIterable, Sendable {
+    case knowledgeBase = "knowledge base"
+    case hardware = "hardware name"
+    case keywords = "name keywords"
+    case tags = "format tags"
+    case weakHints = "weak name hints"
+    case presets = "preset names"
+    case vendor = "vendor-wide entry"
+    /// Only the format's effect/instrument kind is known ("Instrument").
+    case kind = "plugin kind"
+    case nothing
+}
+
 /// What PluginFinder works out about a plugin before the user's edits.
 nonisolated struct PluginProfile: Hashable, Sendable {
     var categories: [PluginCategory] = []
     var character: [PluginCharacter] = []
     var emulates: [String] = []
+    /// Where the categories came from.
+    var source = CategorySource.nothing
+    /// Whether the knowledge base has an entry for this exact plugin.
+    var hasEntry = false
 }
 
 /// Works out categories, character and emulated hardware. In order of trust:
@@ -39,18 +57,25 @@ nonisolated enum PluginClassifier {
         var categories = Ordered<PluginCategory>()
         var character = Ordered<PluginCharacter>()
         var emulates = Ordered<String>()
+        var source = CategorySource.nothing
+
+        /// Adds categories, crediting the first evidence that had any.
+        func add(_ found: [PluginCategory], from evidence: CategorySource) {
+            if categories.isEmpty, !found.isEmpty { source = evidence }
+            categories.add(found)
+        }
 
         if let entry, !entry.categories.isEmpty {
-            categories.add(entry.categories)
+            add(entry.categories, from: .knowledgeBase)
         } else {
-            categories.add(hardware.flatMap(\.categories))
-            categories.add(keywords.categories)
-            if categories.isEmpty { categories.add(tags.categories) }
-            if categories.isEmpty { categories.add(keywords.weakCategories) }
-            if categories.isEmpty { categories.add(presets.categories) }
-            if categories.isEmpty, let vendor = knowledge.vendorEntry(plugin.vendor) { categories.add(vendor.categories) }
+            add(hardware.flatMap(\.categories), from: .hardware)
+            add(keywords.categories, from: .keywords)
+            if categories.isEmpty { add(tags.categories, from: .tags) }
+            if categories.isEmpty { add(keywords.weakCategories, from: .weakHints) }
+            if categories.isEmpty { add(presets.categories, from: .presets) }
+            if categories.isEmpty, let vendor = knowledge.vendorEntry(plugin.vendor) { add(vendor.categories, from: .vendor) }
             // A vague "Dynamics" tag means compressor unless something more specific was found.
-            if tags.isDynamics, categories.isEmpty { categories.add([.compressor]) }
+            if tags.isDynamics, categories.isEmpty { add([.compressor], from: .tags) }
         }
 
         character.add(entry?.character ?? [])
@@ -61,12 +86,20 @@ nonisolated enum PluginClassifier {
         emulates.add(hardware.filter(\.isUnit).map(\.name))
 
         let fitted = fitKind(categories.items, plugin.kind)
+        // Fitting the kind can drop every category found, or fall back to "Instrument".
+        if fitted.isEmpty {
+            source = .nothing
+        } else if !fitted.contains(where: categories.items.contains) {
+            source = .kind
+        }
         if entry == nil, fitted.contains(.reverb) { character.add(presets.spaces) }
 
         return PluginProfile(
             categories: fitted,
             character: character.items,
-            emulates: emulates.items
+            emulates: emulates.items,
+            source: source,
+            hasEntry: entry != nil
         )
     }
 
