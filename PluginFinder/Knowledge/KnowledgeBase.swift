@@ -54,10 +54,10 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
             goodFor = try c.decodeIfPresent([String].self, forKey: .goodFor) ?? []
         }
 
-        func matchesVendor(_ vendor: String?) -> Bool {
-            guard let wanted = self.vendor?.matchKey else { return true }
-            guard let actual = vendor?.matchKey, !actual.isEmpty else { return false }
-            return actual.contains(wanted) || wanted.contains(actual)
+        /// `names` are the vendor name a plugin reports and the one it is an alias of.
+        fileprivate func matchesVendor(_ names: [String]) -> Bool {
+            guard let wanted = vendor?.matchKey else { return true }
+            return names.contains { $0.contains(wanted) || wanted.contains($0) }
         }
     }
 
@@ -88,6 +88,9 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     var hardware: [Hardware]
     var plugins: [Entry]
     var problems: [Problem]
+    /// Other names plugins report for a vendor: "Brainworx" and its partner brands are entered
+    /// under "Plugin Alliance". Matched exactly, so "SPL" isn't "Splice".
+    var vendorAliases: [String: [String]] = [:]
 
     static let empty = KnowledgeBase(hardware: [], plugins: [])
 
@@ -97,13 +100,14 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         self.problems = problems
     }
 
-    enum CodingKeys: String, CodingKey { case hardware, plugins, problems }
+    enum CodingKeys: String, CodingKey { case hardware, plugins, problems, vendorAliases }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         hardware = try c.decode([Hardware].self, forKey: .hardware)
         plugins = try c.decode([Entry].self, forKey: .plugins)
         problems = try c.decodeIfPresent([Problem].self, forKey: .problems) ?? []
+        vendorAliases = try c.decodeIfPresent([String: [String]].self, forKey: .vendorAliases) ?? [:]
     }
 
     static func load(from url: URL) throws -> KnowledgeBase {
@@ -132,10 +136,16 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         "v", "mk", "mkii", "mkiii", "ii", "iii", "se", "legacy", "mono", "stereo", "m", "s", "mix", "master", "live",
     ]
 
+    private func vendorNames(_ vendor: String?) -> [String] {
+        guard let key = vendor?.matchKey, !key.isEmpty else { return [] }
+        return [key] + vendorAliases.filter { $0.value.contains { $0.matchKey == key } }.map(\.key.matchKey)
+    }
+
     /// The entry for this exact plugin, if the knowledge base has one.
     func entry(name words: [String], vendor: String?) -> Entry? {
-        plugins.first { entry in
-            entry.matchesVendor(vendor) && entry.names.contains { known in
+        let vendors = vendorNames(vendor)
+        return plugins.first { entry in
+            entry.matchesVendor(vendors) && entry.names.contains { known in
                 guard let rest = Self.remainder(of: words, after: known) else { return false }
                 return rest.allSatisfy { $0.allSatisfy(\.isNumber) || Self.variantWords.contains($0) }
             }
@@ -159,7 +169,8 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     /// The vendor-wide entry (one without names), if any.
     func vendorEntry(_ vendor: String?) -> Entry? {
         guard vendor != nil else { return nil }
-        return plugins.first { $0.vendor != nil && $0.names.isEmpty && $0.matchesVendor(vendor) }
+        let vendors = vendorNames(vendor)
+        return plugins.first { $0.vendor != nil && $0.names.isEmpty && $0.matchesVendor(vendors) }
     }
 
     /// Hardware whose name appears in the plugin name, and the positions of the words that named it.

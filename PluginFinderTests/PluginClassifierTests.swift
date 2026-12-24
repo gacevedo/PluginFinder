@@ -60,6 +60,20 @@ struct PluginClassifierTests {
         #expect(result.character == [.clean])
     }
 
+    @Test func vendorAliasesMatchExactly() throws {
+        let kb = try knowledge(#"""
+        { "vendorAliases": { "Plugin Alliance": ["Brainworx", "SPL"] }, "hardware": [],
+          "plugins": [{ "vendor": "Plugin Alliance", "names": ["Thing"], "categories": ["eq"] }] }
+        """#)
+        func categories(_ vendor: String) -> [PluginCategory] {
+            PluginClassifier.classify(plugin("Thing", vendor: vendor), knowledge: kb).categories
+        }
+        #expect(categories("Plugin Alliance") == [.eq])
+        #expect(categories("brainworx") == [.eq])
+        #expect(categories("SPL") == [.eq])
+        #expect(categories("Splice") == [])
+    }
+
     @Test func knowledgeBaseEntryNeedsMatchingVendor() throws {
         let kb = try knowledge(fixture)
         #expect(PluginClassifier.classify(plugin("Pro-Q 4", vendor: "Other"), knowledge: kb).categories.isEmpty)
@@ -229,6 +243,11 @@ struct BundledKnowledgeBaseTests {
             ("UAD EMT 140", "Universal Audio", .reverb, .plate),
             ("Pro-L 2", "FabFilter", .limiter, .clean),
             ("soothe3", "oeksound", .eq, .dynamic),
+            ("AMEK Mastering Compressor", "Brainworx", .compressor, .clean),
+            ("SPL IRON", "SPL", .compressor, .variMu),
+            ("Lindell SBC", "Lindell Audio", .compressor, .vca),
+            ("bx_townhouse Buss Compressor", "Plugin Alliance", .compressor, .vca),
+            ("bx_limiter True Peak", "Brainworx", .limiter, .clean),
             ("SSL G-Master Buss Compressor (s)", "Waves", .compressor, .vca),
             ("PuigChild 670 (s)", "Waves", .compressor, .variMu),
             ("RVox (m)", "Waves", .compressor, .smooth),
