@@ -3,36 +3,90 @@
 A macOS menu-bar app that helps you find the right audio plugin for a problem or goal, such as
 "compress a vocal with vintage color", starting with the plugins already installed on your Mac.
 
+## Features
+
+### Search panel
+
+Press **⌥Space** in any app (your DAW included) to open a floating panel. You can pick a different
+shortcut in Settings.
+
+- Search by name, vendor, category or character, or narrow the list with the category and
+  character filters
+- Press **⇥** to switch between Search and Ask
+
+| Key | Action |
+| --- | --- |
+| **↩** | Copy the plugin name, ready to paste into your DAW's plugin search (in Ask, sends a new question first) |
+| **⌘↩** | Show the plugin in Finder |
+| **esc** | Stop a running answer, or close the panel |
+
+### Ask
+
+Describe what you need in plain language: "tame harsh cymbals", "compress vocal with vintage color".
+
+- Answers come from your own plugins, best fit first, with a short reason where there is
+  something useful to add
+- Up to two plugins you don't have can appear below them, marked "Not installed" (you can turn this off)
+- Ask for a chain, such as "vintage vocal chain", to get one plugin per step in signal order.
+  There are chains for vocals, dialogue, drums, acoustic guitar, guitar, bass and the master.
+- Claude can also suggest what to aim for with each plugin, as a starting point to adjust by ear
+
+Apple's on-device model answers by default. If Apple Intelligence isn't available, Ask falls back to
+keyword matching.
+
+### Plugin library
+
+- Scans Audio Units, VST3, CLAP and AAX plugins and merges each plugin's formats into one entry,
+  without loading the plugins themselves
+- Rescans automatically when plugins are installed or removed
+- Sorts plugins into categories (EQ, compressor, reverb) and character (vintage, clean, tape, opto),
+  using a built-in knowledge base of over 450 plugins and 100 pieces of emulated hardware
+- Browse everything in the Library window and edit a plugin's categories, character and tags.
+  Your edits survive rescans.
+
+## Using Claude (optional)
+
+Add an API key from the [Claude Console](https://platform.claude.com) in **Settings › Cloud**. The key is
+stored in your Keychain, and usage is billed to your Anthropic account. **Answer with** sets which model is used:
+
+- **Automatic** (default): Claude when a key is saved. Without one, or when Claude is offline, busy or
+  declines, the on-device model.
+- **On this Mac**: the on-device model only. Nothing leaves your Mac.
+- **Claude (cloud)**: Claude only.
+
+With Claude, each question is sent to Anthropic with the plugins picked for it: name, vendor, category,
+character, modeled hardware and your tags. If no plugins match the question's keywords, your installed
+plugin list is sent instead. Chains are built on your Mac and send nothing.
+
 ## Status
 
-Early development. Milestone 1 is done:
-
-- Scans Audio Units, VST3, CLAP and AAX plugins and merges each plugin's formats into one entry
-- Rescans automatically when plugins are installed or removed
-- Press **⌥Space** in any app (your DAW included) for a floating search panel:
-  **↩** copies the plugin name, **⌘↩** shows it in Finder, **esc** closes
-
-Next: categories and character tags, plain-language questions answered by Apple's on-device
-model (with an optional cloud model), then inserting plugins directly into DAW tracks.
-See [PLAN.md](PLAN.md) for the roadmap.
+Early development, with no packaged release yet: build it from source. Next up is inserting plugins
+directly on the selected DAW track, starting with REAPER. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Requirements
 
 - macOS 26 or later, Apple Silicon
-- Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
+- Apple Intelligence turned on, for on-device answers
+- Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`), to build
 
 ## Building
 
 ```sh
-xcodegen generate
-open PluginFinder.xcodeproj
+make run    # build, quit any running copy and launch the app
+make test   # run the tests
 ```
 
-Run tests from the command line:
+The Xcode project is generated from `project.yml`. To work in Xcode, run `make generate`, then open
+`PluginFinder.xcodeproj`.
 
-```sh
-xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' test
-```
+These commands write reports to `build/`, for checking the knowledge base and Ask against the plugins
+on your Mac:
+
+| Command | Report |
+| --- | --- |
+| `make coverage` | Every plugin, where its category came from, and which have no knowledge-base entry |
+| `make ask-report` | The on-device model's answers to a fixed set of questions |
+| `make claude-report` | Claude's picks and starting settings for a few questions (billed to your saved key) |
 
 ## License
 
