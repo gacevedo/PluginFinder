@@ -24,6 +24,7 @@ private struct GeneralSettingsView: View {
     let launchAtLogin: LaunchAtLogin
     @AppStorage(AskSettings.enabledKey) private var askEnabled = true
     @AppStorage(AskSettings.notInstalledKey) private var suggestsNotInstalled = true
+    @AppStorage(InsertFormat.defaultsKey) private var insertFormat = InsertFormat.standard
     @State private var askAvailability = AskAvailability.available
 
     var body: some View {
@@ -65,6 +66,15 @@ private struct GeneralSettingsView: View {
                     .font(.callout)
                     .foregroundStyle(.orange)
                 }
+            }
+
+            Section {
+                Picker("Preferred format in REAPER", selection: $insertFormat) {
+                    ForEach(InsertFormat.all, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                Text("Plugins you don't have in this format are inserted in another one.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
             }
 
             Section {
