@@ -57,6 +57,8 @@ nonisolated struct Plugin: Identifiable, Codable, Hashable, Sendable {
 
     var vendorName: String { vendor ?? "" }
     var categorySummary: String { categories.map(\.shortName).joined(separator: ", ") }
+    /// The traits a result row has room for.
+    var cardCharacter: [PluginCharacter] { Array(character.prefix(3)) }
     var characterSummary: String { character.map(\.displayName).joined(separator: ", ") }
 }
 

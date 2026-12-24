@@ -22,7 +22,7 @@ Menu-bar macOS app (Swift/SwiftUI, Xcode 27, macOS 27, Apple Silicon, no sandbox
 - Deeper plugin knowledge, plus suggestions for plugins you don't own, labelled "not installed"
 - Recipes: multi-plugin chains (e.g. vintage vocal = EQ → opto → tape)
 - Suggested starting settings and why each plugin fits (dropped from M3: the on-device model's were mostly wrong or repeated the card)
-- Status: provider seam, Claude backend (raw HTTPS, structured outputs, streamed), Keychain key and Settings › Cloud routing are done. "Not installed" suggestions are done too: picked in code from the knowledge base, so they work with either model. Next: reasons and starting settings on cards, then recipes, each live-checked against the API
+- Status: provider seam, Claude backend (raw HTTPS, structured outputs, streamed), Keychain key and Settings › Cloud routing are done. "Not installed" suggestions are done too: picked in code from the knowledge base, so they work with either model. Reasons on cards are done, written by code from known facts. Next: starting settings (Claude only), then recipes, each live-checked against the API
 - Option: Apple's Private Cloud Compute model (macOS 27, 32K context, no key) as a third backend, if Apple grants the managed entitlement to a non-App-Store app
 
 ## M4.5: Enrich the knowledge base (done December 2026)

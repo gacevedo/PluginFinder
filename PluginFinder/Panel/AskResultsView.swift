@@ -70,7 +70,7 @@ struct AskResultsView: View {
                                 .padding(.horizontal, 10)
                                 .padding(.top, 8)
                         }
-                        PluginRow(plugin: item, isSelected: index == selection)
+                        PluginRow(plugin: item, isSelected: index == selection, reason: ask.reason(for: item))
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) { copyName(item) }
                             .onTapGesture { selection = index }

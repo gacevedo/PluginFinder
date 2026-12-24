@@ -231,6 +231,8 @@ struct SearchPanelView: View {
 struct PluginRow: View {
     let plugin: Plugin
     let isSelected: Bool
+    /// Why it answers the question, in Ask mode.
+    var reason: String?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -245,6 +247,13 @@ struct PluginRow: View {
                     .font(.caption)
                     .foregroundStyle(isSelected ? .white.opacity(0.8) : .secondary)
                     .lineLimit(1)
+                if let reason {
+                    Text(reason)
+                        .font(.caption)
+                        .foregroundStyle(isSelected ? .white : .primary.opacity(0.85))
+                        .lineLimit(1)
+                        .help(reason)
+                }
             }
             Spacer(minLength: 8)
             HStack(spacing: 4) {
@@ -260,7 +269,7 @@ struct PluginRow: View {
 
     /// "FabFilter · EQ · Clean, Modern": vendor, categories, then up to three character traits.
     private var subtitle: String {
-        let character = plugin.character.prefix(3).map(\.displayName).joined(separator: ", ")
+        let character = plugin.cardCharacter.map(\.displayName).joined(separator: ", ")
         return [plugin.vendor, plugin.categorySummary.nilIfBlank, character.nilIfBlank]
             .compactMap { $0 }
             .joined(separator: " · ")

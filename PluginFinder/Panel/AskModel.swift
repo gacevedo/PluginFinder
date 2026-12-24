@@ -33,6 +33,8 @@ final class AskModel {
     private(set) var phase = Phase.idle
     /// The question the current results answer.
     private(set) var question = ""
+    /// What code read in that question, for the reasons under the results.
+    private var reading = AskInterpretation()
     private(set) var suggestions: [AskSuggestion] = []
     private(set) var fallbackResults: [Plugin] = []
     /// Fitting plugins the user doesn't have; shown below the results once the answer is complete.
@@ -56,6 +58,8 @@ final class AskModel {
         return suggestions.map(\.plugin) + notInstalled
     }
 
+    func reason(for plugin: Plugin) -> String? { AskReason.text(for: plugin, reading: reading) }
+
     func ask(_ question: String, plugins: [Plugin]) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
@@ -66,6 +70,7 @@ final class AskModel {
 
         let catalog = PluginCatalog(plugins: plugins)
         let reading = AskFallback.interpret(question)
+        self.reading = reading
         found = AskSettings.suggestsNotInstalled ? NotInstalled.suggestions(for: reading, installed: plugins) : []
         guard catalog.recognizes(reading) else {
             // "Crystalline": nothing installed, but a product we know.

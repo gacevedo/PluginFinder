@@ -71,6 +71,10 @@ nonisolated enum AskReport {
             let plan = AskEngine.plan(for: question, catalog: catalog)
             let candidates = plan.ranked.compactMap { catalog.plugin(ref: $0)?.name }
             lines.append("- candidates: " + (candidates.isEmpty ? "none, the model searches" : candidates.joined(separator: ", ")))
+            let reading = AskFallback.interpret(question)
+            for plugin in plan.ranked.prefix(5).compactMap(catalog.plugin(ref:)) + missing {
+                lines.append("- why \(plugin.name): " + (AskReason.text(for: plugin, reading: reading) ?? "no reason"))
+            }
             for run in 1...runs {
                 lines.append("- answer \(run): " + (await answer(question, catalog: catalog)))
             }

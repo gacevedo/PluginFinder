@@ -50,6 +50,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   `NotInstalled` adds up to two knowledge-base plugins the user doesn't have, picked in code (never by
   the model) and shown below the answer; only clear fits. `popular` in the JSON breaks ties, `notSold`
   lists vendors never suggested, `unnamedVendor` is who sells the entries without a vendor.
+  `AskReason` writes the line under each result from the facts that ranked it; no line when it would
+  only repeat the card.
 - `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)

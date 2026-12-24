@@ -11,6 +11,8 @@ nonisolated struct AskInterpretation: Hashable, Sendable {
     /// Character the named problem calls for ("muddy" -> clean, precise EQs): ranks, never excludes.
     /// Empty unless the problem's category is the question's category.
     var prefer: [PluginCharacter] = []
+    /// The problem as the knowledge base words it ("muddy", "low end"), when it set `prefer`.
+    var problem: String?
     /// Every word of the question, for matching the phrases in `Plugin.goodFor`.
     var tokens: [String] = []
 
@@ -41,7 +43,7 @@ nonisolated enum AskFallback {
     static func interpret(_ question: String, problems: [KnowledgeBase.Problem] = KnowledgeBase.bundled.problems) -> AskInterpretation {
         var result = AskInterpretation()
         var effect: PluginCategory?
-        var problem: KnowledgeBase.Problem?
+        var problem: (word: String, entry: KnowledgeBase.Problem)?
         var instrument: PluginCategory?
         let tokens = tokens(question)
         result.tokens = tokens
@@ -51,7 +53,9 @@ nonisolated enum AskFallback {
             } else if let category = PluginCategory.allCases.first(where: { $0.searchTerms.contains { matches(token, $0) } }) {
                 if category.isInstrument { instrument = instrument ?? category } else { effect = effect ?? category }
             } else if problem == nil, !isCharacter(token),
-                      let named = problems.first(where: { $0.words.contains { begins($0, at: index, of: tokens) } }) {
+                      let named = problems.lazy.compactMap({ entry in
+                          entry.words.first { begins($0, at: index, of: tokens) }.map { (word: $0, entry: entry) }
+                      }).first {
                 problem = named
             }
             for character in PluginCharacter.allCases
@@ -61,9 +65,12 @@ nonisolated enum AskFallback {
             if token.count >= 3, !stopWords.contains(token) { result.words.append(token) }
         }
         let space = result.character.contains { $0.group == .space } ? PluginCategory.reverb : nil
-        result.category = effect ?? problem?.category ?? space ?? instrument
+        result.category = effect ?? problem?.entry.category ?? space ?? instrument
         // "compress a muddy vocal": the muddiness asks for EQ traits, not compressor ones.
-        if let problem, problem.category == result.category { result.prefer = problem.prefer }
+        if let problem, problem.entry.category == result.category {
+            result.prefer = problem.entry.prefer
+            result.problem = problem.word
+        }
         return result
     }
 
