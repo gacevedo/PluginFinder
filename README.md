@@ -3,6 +3,8 @@
 A macOS menu-bar app that helps you find the right audio plugin for a problem or goal, such as
 "compress a vocal with vintage color", starting with the plugins already installed on your Mac.
 
+![Asking PluginFinder for a modern vocal chain and inserting it on a track in REAPER](docs/demo.gif)
+
 ## Features
 
 ### Search panel
