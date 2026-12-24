@@ -229,6 +229,9 @@ struct BundledKnowledgeBaseTests {
             ("UAD EMT 140", "Universal Audio", .reverb, .plate),
             ("Pro-L 2", "FabFilter", .limiter, .clean),
             ("soothe3", "oeksound", .eq, .dynamic),
+            ("UAD Bermuda Triangle", "Universal Audio", .saturation, .aggressive),
+            ("UADx Capitol Mastering Compressor", "Universal Audio (UADx)", .compressor, .tube),
+            ("UADx Vibe Analog Machines", "Universal Audio (UADx)", .saturation, .tape),
             ("Ozone 12 Vintage EQ", "iZotope", .eq, .passive),
             ("Neutron 5 Sculptor", "iZotope", .eq, .dynamic),
             ("Nectar 5 Serial Compressor", "iZotope", .compressor, .opto),
@@ -238,6 +241,26 @@ struct BundledKnowledgeBaseTests {
             #expect(result.categories.contains(item.category), "\(item.name): \(result.categories)")
             #expect(result.character.contains(item.character), "\(item.name): \(result.character)")
         }
+    }
+}
+
+struct UniversalAudioKnowledgeTests {
+    private func classified(_ name: String) -> Plugin {
+        PluginClassifier.classify(plugin(name, vendor: "Universal Audio"), knowledge: .bundled)
+    }
+
+    @Test func pultecsEmulateTheirOwnUnit() {
+        #expect(classified("UAD Pultec EQP-1A Legacy").emulates == ["Pultec EQP-1A"])
+        #expect(classified("UAD Pultec MEQ-5").emulates == ["Pultec MEQ-5"])
+        #expect(classified("UAD Pultec HLF-3C").emulates == ["Pultec HLF-3C"])
+        #expect(!classified("UAD Pultec HLF-3C").character.contains(.tube))
+        #expect(classified("UAD Pultec-Pro Legacy").emulates == ["Pultec EQP-1A", "Pultec MEQ-5"])
+    }
+
+    @Test func ampRoomsAreNotRooms() {
+        let amp = classified("UAD Softube Metal Amp Room")
+        #expect(amp.categories == [.amp])
+        #expect(!amp.character.contains(.room))
     }
 }
 

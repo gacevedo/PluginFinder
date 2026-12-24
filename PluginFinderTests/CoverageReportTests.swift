@@ -47,12 +47,13 @@ struct CoverageReportTests {
     @Test func listsMissingPluginsByVendorLargestFirst() throws {
         let report = CoverageReport(plugins: [
             plugin("Pro-Q 4", vendor: "FabFilter"),
+            plugin("LA-2A Gray", vendor: "Gamma"),
             plugin("Solo", vendor: "Alpha"),
             plugin("Two", vendor: "Beta"), plugin("One EQ", vendor: "Beta"),
         ], knowledge: knowledge)
         #expect(report.missing.count == 3)
         let text = report.markdown
-        #expect(text.contains("1 of 4 plugins have an entry."))
+        #expect(text.contains("1 of 5 plugins have an entry, 1 are named after known hardware, 3 are left."))
         #expect(text.contains("- One EQ [AU]: eq (name keywords)"))
         let beta = try #require(text.range(of: "### Beta (2)"))
         let alpha = try #require(text.range(of: "### Alpha (1)"))

@@ -1,7 +1,7 @@
 import Foundation
 
-/// Lists every scanned plugin with where its category came from. Plugins without a
-/// knowledge-base entry are the to-do list for KnowledgeBase.json. Ignores the user's edits.
+/// Lists every scanned plugin with where its category came from. Plugins with neither
+/// an entry nor known hardware in their name are the to-do list for KnowledgeBase.json. Ignores the user's edits.
 nonisolated struct CoverageReport: Sendable {
     struct Row: Sendable {
         var plugin: Plugin
@@ -14,19 +14,31 @@ nonisolated struct CoverageReport: Sendable {
         rows = plugins.map { Row(plugin: $0, profile: PluginClassifier.profile(for: $0, knowledge: knowledge)) }
     }
 
-    var missing: [Row] { rows.filter { !$0.profile.hasEntry } }
+    var withEntry: [Row] { rows.filter(\.profile.hasEntry) }
 
-    /// The report as Markdown: totals, then plugins without an entry, then those with one,
-    /// each by vendor with the largest vendors first.
+    /// Named after hardware the knowledge base describes ("UAD Neve 1073"), so an entry of
+    /// their own would only repeat it.
+    var namedAfterHardware: [Row] { rows.filter { !$0.profile.hasEntry && $0.profile.source == .hardware } }
+
+    var missing: [Row] { rows.filter { !$0.profile.hasEntry && $0.profile.source != .hardware } }
+
+    var summary: String {
+        "\(withEntry.count) of \(rows.count) plugins have an entry, "
+            + "\(namedAfterHardware.count) are named after known hardware, \(missing.count) are left."
+    }
+
+    /// The report as Markdown: totals, then the to-do list, plugins covered by their
+    /// hardware name and those with an entry, each by vendor with the largest vendors first.
     var markdown: String {
         var lines = ["# Knowledge base coverage", ""]
-        lines.append("\(rows.count - missing.count) of \(rows.count) plugins have an entry.")
+        lines.append(summary)
         lines += ["", "| Category came from | Plugins |", "| --- | ---: |"]
         for source in CategorySource.allCases {
             lines.append("| \(source.rawValue) | \(rows.count { $0.profile.source == source }) |")
         }
-        lines += Self.section("No entry", missing)
-        lines += Self.section("Has an entry", rows.filter(\.profile.hasEntry))
+        lines += Self.section("To do", missing)
+        lines += Self.section("Named after known hardware", namedAfterHardware)
+        lines += Self.section("Has an entry", withEntry)
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -46,7 +58,10 @@ nonisolated struct CoverageReport: Sendable {
     private static func line(_ row: Row) -> String {
         let categories = row.profile.categories.map(\.rawValue).joined(separator: ", ")
         let formats = row.plugin.formats.map(\.rawValue).joined(separator: " ")
+        let character = row.profile.character.map(\.rawValue).joined(separator: ", ")
+        let details = [character, row.profile.emulates.map { "emulates \($0)" }.joined(separator: ", ")].filter { !$0.isEmpty }
         return "- \(row.plugin.name) [\(formats)]: \(categories.isEmpty ? "uncategorized" : categories) (\(row.profile.source.rawValue))"
+            + details.map { "; \($0)" }.joined()
     }
 
     #if DEBUG
@@ -66,7 +81,7 @@ nonisolated struct CoverageReport: Sendable {
             print("Could not write \(url.path): \(error.localizedDescription)")
             exit(1)
         }
-        print("\(report.rows.count - report.missing.count) of \(report.rows.count) plugins have an entry. Report: \(url.path)")
+        print("\(report.summary) Report: \(url.path)")
         return true
     }
     #endif
