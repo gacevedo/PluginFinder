@@ -145,10 +145,11 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     func entry(name words: [String], vendor: String?) -> Entry? {
         let vendors = vendorNames(vendor)
         return plugins.first { entry in
-            entry.matchesVendor(vendors) && entry.names.contains { known in
+            // The name first: it's a cheap check, and cleaning up vendor names for every entry isn't.
+            entry.names.contains { known in
                 guard let rest = Self.remainder(of: words, after: known) else { return false }
                 return rest.allSatisfy { $0.allSatisfy(\.isNumber) || Self.variantWords.contains($0) }
-            }
+            } && entry.matchesVendor(vendors)
         }
     }
 

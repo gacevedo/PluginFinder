@@ -22,11 +22,11 @@ Menu-bar macOS app (Swift/SwiftUI, Xcode 27, macOS 27, Apple Silicon, no sandbox
 - Deeper plugin knowledge, plus suggestions for plugins you don't own, labelled "not installed"
 - Recipes: multi-plugin chains (e.g. vintage vocal = EQ → opto → tape)
 - Suggested starting settings and why each plugin fits (dropped from M3: the on-device model's were mostly wrong or repeated the card)
-- Status: provider seam, Claude backend (raw HTTPS, structured outputs, streamed), Keychain key and Settings › Cloud routing are done. Next: reasons and starting settings on cards, then "not installed" suggestions, then recipes, each live-checked against the API
+- Status: provider seam, Claude backend (raw HTTPS, structured outputs, streamed), Keychain key and Settings › Cloud routing are done. Next: "not installed" suggestions (the popular entries from M4.5 are the source), then reasons and starting settings on cards, then recipes, each live-checked against the API
 - Option: Apple's Private Cloud Compute model (macOS 27, 32K context, no key) as a third backend, if Apple grants the managed entitlement to a non-App-Store app
 
-## M4.5: Enrich the knowledge base
-Today `KnowledgeBase.json` knows 84 pieces of hardware and 61 plugins from about a dozen vendors, so most plugins are classified only by name keywords and tags. This phase gives entries to the plugins installed on this machine and to the most popular plugins on the market. That helps classification, Ask's candidate picking and M4's "not installed" suggestions.
+## M4.5: Enrich the knowledge base (done December 2026)
+Before this phase `KnowledgeBase.json` knew 84 pieces of hardware and 61 plugins from about a dozen vendors, so most plugins are classified only by name keywords and tags. This phase gives entries to the plugins installed on this machine and to the most popular plugins on the market. That helps classification, Ask's candidate picking and M4's "not installed" suggestions.
 - Coverage report: a debug export (Library menu or a test helper) that lists every scanned plugin with where its category came from (knowledge base, hardware, keywords, tags, weak hints, nothing). The plugins with no knowledge-base entry make the to-do list
 - Installed first: entries for every plugin on this machine, vendor by vendor, including Apple's built-in AUs and DAW stock plugins that appear in the scan. Add hardware entries when a plugin emulates a unit we don't know yet
 - Popular next: about 300 widely used plugins from the major vendors (Waves, Universal Audio, Plugin Alliance/Brainworx, Soundtoys, Valhalla, iZotope, FabFilter, Arturia, Native Instruments, Softube, Slate, Eventide, Kilohearts, Xfer, u-he, Output, Baby Audio, Tokyo Dawn, Sonnox, McDSP, Avid), picked from vendor catalogs and store best-seller charts
@@ -34,6 +34,8 @@ Today `KnowledgeBase.json` knows 84 pieces of hardware and 61 plugins from about
 - Vendor matching: map the names the scanners report to one vendor name ("Brainworx" and "Plugin Alliance", "UADx" and "Universal Audio") so entries match every format
 - Guard rails: a validation test (known categories and character values, no duplicate vendor + name, no `match` word broad enough to hit unrelated plugins, such as "SSL" without `unit: false`); fixture tests that popular names classify as expected; watch load time and memory as the file grows (the on-device model sees only the candidates' facts, never the whole file)
 - Done when every installed plugin has an entry or a noted reason not to, the popular list is in, and Ask is live-checked on a few questions before and after
+- Status: done. 101 pieces of hardware and 454 entries. All 393 installed plugins are covered (243 by an entry, 150 named after known hardware). Ask was live-checked on device only (20 questions, 3 tries each, no unusable answers), not with Claude. Loading takes about 4 ms and 1 MB; classifying 418 plugins takes about 18 ms in an optimized build
+- Not checked: names of popular plugins that aren't installed here may differ from what a scan reports, and many of their tags come from general knowledge
 
 ## M5: Insert on the selected track (DAW bridges)
 - Local engine API (socket/OSC) that the bridges call
