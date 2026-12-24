@@ -4,7 +4,10 @@ import SwiftUI
 struct AskResultsView: View {
     let ask: AskModel
     @Binding var selection: Int
-    let copyName: (Plugin) -> Void
+    /// Double click: insert or copy the name, like ↩.
+    let choose: (Plugin) -> Void
+    /// Inserts the whole chain; nil when it can't be.
+    let insertChain: (() -> Void)?
 
     var body: some View {
         switch ask.phase {
@@ -63,10 +66,17 @@ struct AskResultsView: View {
             ScrollView {
                 LazyVStack(spacing: 4) {
                     if let chain = ask.chain {
-                        Text("\(chain.title), first to last")
+                        HStack {
+                            Text("\(chain.title), first to last")
+                            Spacer()
+                            if let insertChain {
+                                Button(action: insertChain) { KeyHint(key: "⇧↩", label: "Insert chain") }
+                                    .buttonStyle(.plain)
+                                    .help("Insert these plugins in this order on the selected tracks")
+                            }
+                        }
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 10)
                             .padding(.top, 4)
                     }
@@ -82,7 +92,7 @@ struct AskResultsView: View {
                         PluginRow(plugin: item, isSelected: index == selection, reason: ask.reason(for: item),
                                   settings: ask.settings(for: item))
                             .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { copyName(item) }
+                            .onTapGesture(count: 2) { choose(item) }
                             .onTapGesture { selection = index }
                     }
                 }

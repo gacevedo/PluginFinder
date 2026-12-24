@@ -19,6 +19,9 @@ nonisolated enum PluginKind: String, Codable, Sendable {
 nonisolated struct PluginLocation: Codable, Hashable, Sendable {
     var format: PluginFormat
     var path: String?
+    /// What a DAW calls it: "FabFilter: Pro-Q 4" for an Audio Unit, the plugin's own name in
+    /// the bundle for the rest. nil in caches written before this was kept, until the next scan.
+    var hostName: String?
 
     var url: URL? { path.map { URL(fileURLWithPath: $0) } }
 }
@@ -74,6 +77,8 @@ nonisolated struct DiscoveredPlugin: Hashable, Sendable {
     var url: URL?
     var tags: [String] = []
     var kind: PluginKind?
+    /// See PluginLocation.hostName.
+    var hostName: String?
 }
 
 extension String {

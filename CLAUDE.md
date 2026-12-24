@@ -5,8 +5,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 
 ## Key decisions
 - The app is the engine: it scans plugins, holds the knowledge base and runs the AI. Users reach it
-  through a hotkey panel (⌥Space), later through DAW bridges (M5) and a thin JUCE wrapper plugin
-  (M6) that asks the app and never scans or runs a model itself.
+  through a hotkey panel (⌥Space), which inserts plugins directly in REAPER (M5, the only DAW
+  bridge), and later through a thin JUCE wrapper plugin (M6) that asks the app and never scans or runs a model itself.
 - AI is hybrid: Apple Foundation Models on device by default, optional cloud model (Claude) with
   the key stored in Keychain.
 - Formats: AU, VST3, CLAP, AAX. Bundle metadata is read from Info.plist and VST3 moduleinfo.json;
@@ -60,6 +60,11 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   `AskChain` answers "vocal chain" questions: `recipes` in the JSON give the steps, code picks each step's
   plugin (named gear first), and no model is asked.
 - `Library/`: Library window for browsing by category and editing categories, character and tags
+- `Bridge/`: inserts a plugin on REAPER's selected tracks. `ReaperScript` writes a request in front of
+  `ReaperInsert.lua`, `ReaperBridge` runs it in the copy of REAPER that was in front (`-nonewinst`) and
+  waits for a reply file. Plugins are matched by the ident REAPER lists (`PluginLocation.hostName` or
+  the bundle path), not by name; CLAP and Waves are the exceptions. Unit tests can't run the Lua: check
+  changes against a separate REAPER started with `-newinst -cfgfile <scratch>/reaper.ini`.
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
 - `Settings/`: Settings window (⌘,) with tabs; launch at login via SMAppService

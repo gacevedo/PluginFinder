@@ -25,14 +25,17 @@ struct SearchPanelView: View {
                 resultList(results)
             } else {
                 Divider()
-                AskResultsView(ask: state.ask, selection: $state.selection, copyName: copyName)
+                AskResultsView(ask: state.ask, selection: $state.selection, choose: choose,
+                               insertChain: state.insertableChain.map { chain in { insert(chain) } })
             }
+            insertionStatus
             Divider()
             footer(results)
         }
         .frame(minWidth: 480, minHeight: 280)
         .background(.regularMaterial)
         .onChange(of: state.query) { state.queryChanged() }
+        .onChange(of: state.selection) { state.clearInsertionFailure() }
         .onChange(of: state.filter) { state.selection = 0 }
         .onChange(of: store.plugins) { state.selection = min(state.selection, max(results.count - 1, 0)) }
         .onExitCommand { state.handleEscape(close: close) }
@@ -53,7 +56,7 @@ struct SearchPanelView: View {
                 .onKeyPress(.upArrow) { move(-1, in: results) }
                 .onKeyPress(.tab) { toggleMode() }
                 .onKeyPress(keys: [.return]) { press in
-                    handleReturn(command: press.modifiers.contains(.command), in: results)
+                    handleReturn(press.modifiers, in: results)
                 }
             if store.isScanning || state.ask.isRunning {
                 ProgressView().controlSize(.small)
@@ -84,7 +87,7 @@ struct SearchPanelView: View {
                         ForEach(Array(results.enumerated()), id: \.element.id) { index, plugin in
                             PluginRow(plugin: plugin, isSelected: index == state.selection)
                                 .contentShape(Rectangle())
-                                .onTapGesture(count: 2) { copyName(plugin) }
+                                .onTapGesture(count: 2) { choose(plugin) }
                                 .onTapGesture { state.selection = index }
                         }
                     }
@@ -128,6 +131,27 @@ struct SearchPanelView: View {
 
     // MARK: - Footer
 
+    @ViewBuilder
+    private var insertionStatus: some View {
+        switch state.insertion {
+        case .idle:
+            EmptyView()
+        case .running(let name):
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Inserting \(name) in REAPER…").lineLimit(1)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(8)
+        case .failed(let reason):
+            Label(reason, systemImage: "exclamationmark.triangle")
+                .font(.callout)
+                .foregroundStyle(.orange)
+                .padding(8)
+        }
+    }
+
     private func footer(_ results: [Plugin]) -> some View {
         HStack(spacing: 14) {
             if state.mode == .search {
@@ -144,7 +168,12 @@ struct SearchPanelView: View {
             if state.mode == .ask, state.ask.plugins.isEmpty || isNewQuestion {
                 KeyHint(key: "↩", label: "Ask")
             } else {
-                KeyHint(key: "↩", label: "Copy name")
+                if let plugin = selected(in: results), state.canInsert(plugin) {
+                    KeyHint(key: "↩", label: "Insert on track")
+                    KeyHint(key: "⌥↩", label: "Copy name")
+                } else {
+                    KeyHint(key: "↩", label: "Copy name")
+                }
                 if selected(in: results)?.isInstalled ?? true {
                     KeyHint(key: "⌘↩", label: "Show in Finder")
                 }
@@ -188,9 +217,10 @@ struct SearchPanelView: View {
         return .handled
     }
 
-    /// Return copies the selected plugin (⌘ shows it in Finder). In Ask mode it sends a new
+    /// Return inserts the selected plugin in REAPER or copies its name (⌥ always copies, ⌘ shows it in
+    /// Finder, ⇧ inserts the whole chain). In Ask mode it sends a new
     /// question; in search mode, a question with no matches is sent to Ask mode.
-    private func handleReturn(command: Bool, in results: [Plugin]) -> KeyPress.Result {
+    private func handleReturn(_ modifiers: EventModifiers, in results: [Plugin]) -> KeyPress.Result {
         switch state.mode {
         case .search:
             if results.isEmpty, queryIsQuestion, !store.plugins.isEmpty {
@@ -205,13 +235,30 @@ struct SearchPanelView: View {
             }
         }
         guard let plugin = selected(in: results) else { return .handled }
-        command ? reveal(plugin) : copyName(plugin)
+        if modifiers.contains(.command) {
+            reveal(plugin)
+        } else if modifiers.contains(.option) {
+            copyName(plugin)
+        } else if modifiers.contains(.shift), state.mode == .ask, let chain = state.insertableChain {
+            insert(chain)
+        } else {
+            choose(plugin)
+        }
         return .handled
     }
 
     private func sendQuestion() {
         state.selection = 0
         state.ask.ask(state.query, plugins: store.plugins)
+    }
+
+    private func choose(_ plugin: Plugin) {
+        guard state.canInsert(plugin), let script = ReaperScript(plugin: plugin) else { return copyName(plugin) }
+        insert(script)
+    }
+
+    private func insert(_ script: ReaperScript) {
+        Task { await state.insert(script, close: close) }
     }
 
     /// Copies the plugin name so it can be pasted into the DAW's plugin search.
@@ -312,7 +359,7 @@ struct FormatBadge: View {
     }
 }
 
-private struct KeyHint: View {
+struct KeyHint: View {
     let key: String
     let label: String
 

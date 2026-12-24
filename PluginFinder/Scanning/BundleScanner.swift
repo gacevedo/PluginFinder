@@ -78,7 +78,8 @@ nonisolated struct BundleScanner: Sendable {
                     format: .vst3,
                     url: url,
                     tags: cls.subCategories,
-                    kind: cls.kind
+                    kind: cls.kind,
+                    hostName: cls.name
                 )
             }
         }
@@ -89,7 +90,8 @@ nonisolated struct BundleScanner: Sendable {
             vendorIsReliable: false,
             version: plistVersion,
             format: format,
-            url: url
+            url: url,
+            hostName: fallbackName
         )]
     }
 
