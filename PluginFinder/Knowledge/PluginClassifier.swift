@@ -32,7 +32,8 @@ nonisolated struct PluginProfile: Hashable, Sendable {
 /// 4. weak name hints ("Tape" alone suggests saturation);
 /// 5. a category most of the plugin's preset names agree on;
 /// 6. the vendor-wide entry.
-/// Character comes from all of these except presets, which only add reverb spaces (plate, hall…).
+/// Character comes from all of these, with two limits: name keywords are skipped when the entry
+/// gives a character, and presets only add reverb spaces (plate, hall…).
 /// User edits, when present, replace the categories and character entirely.
 nonisolated enum PluginClassifier {
     static func classify(_ plugin: Plugin, knowledge: KnowledgeBase, edits: PluginEdits? = nil) -> Plugin {
@@ -80,7 +81,8 @@ nonisolated enum PluginClassifier {
 
         character.add(entry?.character ?? [])
         character.add(hardware.flatMap(\.character))
-        character.add(keywords.character)
+        // An entry's character is complete; the name only misleads ("Enhancer Hz" adds bass, not air).
+        if entry?.character.isEmpty ?? true { character.add(keywords.character) }
         character.add(tags.character)
         emulates.add(entry?.emulates ?? [])
         emulates.add(hardware.filter(\.isUnit).map(\.name))

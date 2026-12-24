@@ -257,6 +257,11 @@ struct UniversalAudioKnowledgeTests {
         #expect(classified("UAD Pultec-Pro Legacy").emulates == ["Pultec EQP-1A", "Pultec MEQ-5"])
     }
 
+    @Test func nameKeywordsDoNotAddToAnEntrysCharacter() {
+        #expect(classified("UAD Precision Enhancer Hz").character == [.warm])
+        #expect(classified("UAD Precision Enhancer kHz").character == [.bright])
+    }
+
     @Test func ampRoomsAreNotRooms() {
         let amp = classified("UAD Softube Metal Amp Room")
         #expect(amp.categories == [.amp])
