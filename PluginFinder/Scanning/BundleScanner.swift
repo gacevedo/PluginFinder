@@ -147,6 +147,7 @@ nonisolated enum VendorGuess {
             #"(?i)\(c\)"#,
             "©",
             #"\b(19|20)\d{2}(\s*[-–]\s*((19|20)\d{2}|\d{2}))?\b"#,
+            #"(?i)\bv?\d+(\.\d+)+\b"#, // a version: "5.0.3, Copyright 2026 UVI"
             #"(?i)^\s*by\s+"#,
         ]
         for pattern in patterns {

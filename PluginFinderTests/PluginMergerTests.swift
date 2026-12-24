@@ -55,6 +55,34 @@ struct PluginMergerTests {
         #expect(plugins.first?.vendor == "Valhalla DSP, LLC")
     }
 
+    @Test func bundleWithoutMetadataTakesTheNameOfItsAudioUnit() throws {
+        let plugins = PluginMerger.merge([
+            found("UADx Vibe Analog Machines", "Universal Audio (UADx)", .au, path: "/c/uaudio_verve.component"),
+            found("UADx Vibe Analog Machines Essentials", "Universal Audio (UADx)", .au, path: "/c/uaudio_verve_essentials.component"),
+            found("uaudio_verve", "Universal Audio", reliable: false, .vst3, path: "/v/uaudio_verve.vst3"),
+            found("uaudio_verve_essentials", "Universal Audio", reliable: false, .vst3, path: "/v/uaudio_verve_essentials.vst3"),
+        ])
+        #expect(plugins.map(\.name) == ["UADx Vibe Analog Machines", "UADx Vibe Analog Machines Essentials"])
+        #expect(plugins.allSatisfy { $0.formats == [.au, .vst3] && $0.vendor == "Universal Audio (UADx)" })
+    }
+
+    @Test func keepsItsOwnNameWhenTheAudioUnitBundleHoldsSeveral() {
+        let plugins = PluginMerger.merge([
+            found("One", "Acme", .au, path: "/c/Suite.component"),
+            found("Two", "Acme", .au, path: "/c/Suite.component"),
+            found("Suite", "Acme", reliable: false, .vst3, path: "/v/Suite.vst3"),
+        ])
+        #expect(plugins.map(\.name) == ["One", "Suite", "Two"])
+    }
+
+    @Test func reliableMetadataBeatsTheAudioUnitName() {
+        let plugins = PluginMerger.merge([
+            found("Old Name", "Acme", .au, path: "/c/Thing.component"),
+            found("New Name", "Acme", .vst3, path: "/v/Thing.vst3"),
+        ])
+        #expect(plugins.map(\.name) == ["New Name", "Old Name"])
+    }
+
     @Test(arguments: [
         ("FabFilter Pro-Q 3", "FabFilter", "Pro-Q 3"),
         ("Soundtoys - Decapitator", "Soundtoys", "Decapitator"),
@@ -72,6 +100,8 @@ struct VendorGuessTests {
         ("Copyright © 2023 FabFilter", "FabFilter"),
         ("© 2019-2024 Native Instruments GmbH. All rights reserved.", "Native Instruments"),
         ("(c) 2021 by Soundtoys, Inc.", "Soundtoys"),
+        ("5.0.3, Copyright 2026 UVI", "UVI"),
+        ("v1.2 © 2024 Acme Audio", "Acme Audio"),
         ("Copyright 2020", nil),
     ] as [(String, String?)])
     func copyright(text: String, expected: String?) {

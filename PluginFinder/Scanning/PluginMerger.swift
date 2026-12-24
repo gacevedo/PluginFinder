@@ -6,7 +6,7 @@ nonisolated enum PluginMerger {
         // Group by plugin name with any vendor prefix removed ("FabFilter Pro-Q 3" == "Pro-Q 3").
         var groups: [String: [DiscoveredPlugin]] = [:]
         var order: [String] = []
-        for item in items.sorted(by: { $0.format < $1.format }) {
+        for item in namedAfterAudioUnits(items).sorted(by: { $0.format < $1.format }) {
             var item = item
             item.name = stripVendorPrefix(item.name, vendor: item.vendor)
             let key = item.name.matchKey
@@ -18,6 +18,30 @@ nonisolated enum PluginMerger {
         return order
             .flatMap { key in clusters(groups[key]!).map { makePlugin(nameKey: key, from: $0) } }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Gives bundles that carry no metadata of their own the name of the Audio Unit installed under
+    /// the same file name: "uaudio_verve.vst3" is "UADx Vibe Analog Machines" because
+    /// "uaudio_verve.component" says so. Bundles holding several plugins are left alone, since
+    /// the file name doesn't say which one is meant.
+    static func namedAfterAudioUnits(_ items: [DiscoveredPlugin]) -> [DiscoveredPlugin] {
+        func fileKey(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent.lowercased() }
+
+        var unitNames: [String: Set<String>] = [:]
+        for item in items where item.format == .au {
+            guard let url = item.url else { continue }
+            unitNames[fileKey(url), default: []].insert(item.name)
+        }
+        let pluginsPerBundle = Dictionary(grouping: items.compactMap(\.url)) { $0 }.mapValues(\.count)
+
+        return items.map { item in
+            guard item.format != .au, !item.vendorIsReliable, let url = item.url, pluginsPerBundle[url] == 1,
+                  let names = unitNames[fileKey(url)], names.count == 1, let name = names.first
+            else { return item }
+            var renamed = item
+            renamed.name = name
+            return renamed
+        }
     }
 
     /// Splits a same-name group only when two reliable vendors clearly differ
