@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Testing
 @testable import PluginFinder
 
@@ -52,10 +53,51 @@ struct ClaudeProviderTests {
     }
 
     @Test func promptCarriesCodePickedCandidates() {
-        let (prompt, constraints) = ClaudeAPI.prompt(for: "vintage compressor", catalog: catalog)
-        #expect(prompt.contains("CLA-2A"))
-        #expect(!prompt.contains("Decapitator"))
-        #expect(constraints.category == .compressor)
+        let prompt = ClaudeAPI.prompt(for: "vintage compressor", catalog: catalog)
+        #expect(prompt.text.contains("CLA-2A"))
+        #expect(!prompt.text.contains("Decapitator"))
+        #expect(prompt.constraints.category == .compressor)
+        #expect(!prompt.ranked.isEmpty)
+    }
+
+    @Test func inventoryPromptKeepsTheKeywordHintAndOnlyListedRefs() {
+        // No EQ installed: no code-picked candidates, so the inventory goes with the hint.
+        let prompt = ClaudeAPI.prompt(for: "fix muddy vocal", catalog: catalog)
+        #expect(prompt.text.contains("Keyword hint: category eq"))
+        #expect(prompt.text.contains("Installed plugins:"))
+        #expect(prompt.constraints.refs == ["p1", "p2", "p3"])
+        #expect(prompt.ranked.isEmpty)
+        #expect(AskResolver.resolve(["p4"], in: catalog, constraints: prompt.constraints).isEmpty)
+    }
+
+    @Test func truncatedInventoryKeepsTheMostRelevantPlugins() {
+        let filler = (1...5).map { plugin("Synth \($0)", "Acme", [.instrument]) }
+        let catalog = PluginCatalog(plugins: filler + [plugin("Decapitator", "Soundtoys", [.saturation], [.analog, .colored])])
+        let prompt = ClaudeAPI.prompt(for: "fix muddy vocal like decapitator", catalog: catalog, limit: 2)
+        #expect(prompt.text.contains("Decapitator"))
+        #expect(prompt.text.contains("the 2 most relevant of 6"))
+        #expect(prompt.constraints.refs?.count == 2)
+        #expect(prompt.constraints.refs?.contains("p6") == true)
+    }
+
+    // MARK: - Keychain and fallback
+
+    @Test func tellsAFailedKeychainReadFromAMissingKey() {
+        #expect(APIKeyStore.lookup(status: errSecSuccess, data: Data("sk-ant-1".utf8)) == .found("sk-ant-1"))
+        #expect(APIKeyStore.lookup(status: errSecItemNotFound, data: nil) == .missing)
+        #expect(APIKeyStore.lookup(status: errSecInteractionNotAllowed, data: nil) == .failed(errSecInteractionNotAllowed))
+        #expect(APIKeyStore.lookup(status: errSecAuthFailed, data: nil).key == nil)
+    }
+
+    @Test func automaticFallsBackWhenClaudeCantAnswer() {
+        #expect(ClaudeError.offline.fallsBackToDevice)
+        #expect(ClaudeError.overloaded.fallsBackToDevice)
+        #expect(ClaudeError.rateLimited("").fallsBackToDevice)
+        #expect(ClaudeError.refusal.fallsBackToDevice)
+        #expect(ClaudeError.server(503, "").fallsBackToDevice)
+        #expect(!ClaudeError.server(400, "").fallsBackToDevice)
+        #expect(!ClaudeError.unauthorized.fallsBackToDevice)
+        #expect(!ClaudeError.billing.fallsBackToDevice)
     }
 
     // MARK: - Response
@@ -98,6 +140,20 @@ struct ClaudeProviderTests {
         #expect(last.map(\.plugin.name) == ["CLA-2A", "Pro-C 2"])
     }
 
+    @Test func fillsAShortAnswerFromTheRankedCandidates() async throws {
+        let provider = ClaudeProvider(key: "empty", model: .opus, session: stubSession)
+        var last: [AskSuggestion] = []
+        for try await suggestions in provider.answer("compressor for vocals", catalog: catalog) { last = suggestions }
+        #expect(Set(last.map(\.plugin.name)) == ["CLA-2A", "Pro-C 2"])
+    }
+
+    @Test func keepsPicksWhenARefusalFollowsThem() async throws {
+        let provider = ClaudeProvider(key: "refuse", model: .opus, session: stubSession)
+        var last: [AskSuggestion] = []
+        for try await suggestions in provider.answer("compressor for vocals", catalog: catalog) { last = suggestions }
+        #expect(last.first?.plugin.name == "CLA-2A")
+    }
+
     @Test func reportsARejectedKey() async {
         let provider = ClaudeProvider(key: "bad", model: .opus, session: stubSession)
         await #expect(throws: ClaudeError.unauthorized) {
@@ -106,14 +162,17 @@ struct ClaudeProviderTests {
     }
 }
 
-/// Answers by API key: "good" streams an answer, anything else is rejected.
+/// Answers by API key: "good" streams an answer, "empty" an empty one, "refuse" one pick and then
+/// a refusal; anything else is rejected.
 nonisolated final class ClaudeStub: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
-        let good = request.value(forHTTPHeaderField: "x-api-key") == "good"
-        let body = good ? Self.stream : #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#
+        let key = request.value(forHTTPHeaderField: "x-api-key") ?? ""
+        let streams = ["good": Self.stream, "empty": Self.emptyStream, "refuse": Self.refusalStream]
+        let good = streams[key] != nil
+        let body = good ? streams[key]! : #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#
         let response = HTTPURLResponse(url: request.url!, statusCode: good ? 200 : 401, httpVersion: "HTTP/1.1",
                                        headerFields: ["content-type": good ? "text/event-stream" : "application/json"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -133,6 +192,18 @@ nonisolated final class ClaudeStub: URLProtocol {
         #"data: {"type":"content_block_stop","index":0}"#,
         #"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":12}}"#,
         #"data: {"type":"message_stop"}"#,
+        "",
+    ].joined(separator: "\n")
+
+    private static let emptyStream = [
+        #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"refs\":[]}"}}"#,
+        #"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#,
+        "",
+    ].joined(separator: "\n")
+
+    private static let refusalStream = [
+        #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"refs\":[\"p2\","}}"#,
+        #"data: {"type":"message_delta","delta":{"stop_reason":"refusal"}}"#,
         "",
     ].joined(separator: "\n")
 }

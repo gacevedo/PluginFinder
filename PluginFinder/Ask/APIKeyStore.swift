@@ -15,19 +15,41 @@ nonisolated struct APIKeyStore: Sendable {
          kSecAttrAccount as String: account]
     }
 
-    func read() -> String? {
+    /// What a Keychain read found. A failed read (a denied prompt, a locked Keychain, an access
+    /// list that no longer matches after an ad-hoc re-sign) is not the same as no saved key.
+    enum Lookup: Equatable, Sendable {
+        case found(String)
+        case missing
+        case failed(OSStatus)
+
+        var key: String? {
+            if case .found(let key) = self { return key }
+            return nil
+        }
+    }
+
+    func lookup() -> Lookup {
         var query = query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data,
-              let key = String(data: data, encoding: .utf8)?.nilIfBlank
-        else { return nil }
-        return key
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        return Self.lookup(status: status, data: result as? Data)
     }
 
-    var hasKey: Bool { read() != nil }
+    static func lookup(status: OSStatus, data: Data?) -> Lookup {
+        switch status {
+        case errSecSuccess:
+            guard let key = data.flatMap({ String(data: $0, encoding: .utf8) })?.nilIfBlank else { return .missing }
+            return .found(key)
+        case errSecItemNotFound:
+            return .missing
+        default:
+            return .failed(status)
+        }
+    }
+
+    func read() -> String? { lookup().key }
 
     /// Saves or replaces the key; a blank key removes it.
     @discardableResult

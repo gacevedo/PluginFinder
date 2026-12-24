@@ -135,7 +135,7 @@ struct SearchPanelView: View {
                      ? "\(store.plugins.count) plugins"
                      : "\(results.count) of \(store.plugins.count)")
             } else {
-                Text(state.ask.isRunning ? "Thinking on device…" : "Ask · installed plugins only")
+                Text(askStatus)
             }
             Spacer()
             if AskSettings.isEnabled {
@@ -153,6 +153,11 @@ struct SearchPanelView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+    }
+
+    private var askStatus: String {
+        guard state.ask.isRunning else { return "Ask · installed plugins only" }
+        return state.ask.backend == .claude ? "Asking Claude…" : "Thinking on device…"
     }
 
     // MARK: - Actions

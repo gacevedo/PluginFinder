@@ -30,6 +30,8 @@ nonisolated enum ClaudeModel: String, CaseIterable, Identifiable, Sendable {
 /// Why a Claude answer failed, in words the user can act on.
 nonisolated enum ClaudeError: Error, Equatable, LocalizedError {
     case missingKey
+    /// A key may be saved, but the Keychain wouldn't give it out.
+    case keychain(Int32)
     case unauthorized
     case billing
     case rateLimited(String)
@@ -42,6 +44,7 @@ nonisolated enum ClaudeError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingKey: "Ask is set to use Claude, but no API key is saved. Add one in Settings › Cloud."
+        case .keychain(let status): "The Claude API key couldn't be read from the Keychain (error \(status)). Allow access when macOS asks, or save the key again in Settings › Cloud."
         case .unauthorized: "Claude didn't accept the API key. Check it in Settings › Cloud."
         case .billing: "The Claude account has no credits left. Add some in the Claude Console."
         case .rateLimited(let message): message.isEmpty ? "Too many Claude requests. Try again in a moment." : message
@@ -50,6 +53,16 @@ nonisolated enum ClaudeError: Error, Equatable, LocalizedError {
         case .refusal: "Claude declined to answer. Try rewording the question."
         case .badAnswer: "Claude's answer couldn't be read. Try again."
         case .server(let status, let message): "Claude returned an error (\(status)): \(message)"
+        }
+    }
+
+    /// True when Automatic mode should answer on device instead: Claude is unreachable, busy,
+    /// down or declined, and the on-device model may still answer.
+    var fallsBackToDevice: Bool {
+        switch self {
+        case .offline, .overloaded, .rateLimited, .refusal: true
+        case .server(let status, _): status >= 500
+        default: false
         }
     }
 
@@ -137,16 +150,48 @@ nonisolated enum ClaudeAPI {
     /// Up to this many installed plugins go in a prompt when the code picked no candidates.
     static let inventoryLimit = 400
 
+    /// What one question sends, and how the answer is checked and filled out.
+    struct Prompt: Sendable {
+        var text: String
+        var constraints: AskResolver.Constraints
+        /// The code-picked candidates, best first, to fill out a short answer; empty for the inventory.
+        var ranked: [String] = []
+    }
+
     /// What one question sends: the code-picked candidates when there are some, as the on-device
-    /// model gets them; otherwise the installed plugins, which the larger context can hold.
-    static func prompt(for question: String, catalog: PluginCatalog) -> (prompt: String, constraints: AskResolver.Constraints) {
+    /// model gets them; otherwise the installed plugins, which the larger context can hold, with
+    /// the keyword hint the on-device tool prompt carries. Only listed refs may come back.
+    static func prompt(for question: String, catalog: PluginCatalog, limit: Int = inventoryLimit) -> Prompt {
         let plan = AskEngine.plan(for: question, catalog: catalog)
-        if let direct = plan.directPrompt { return (direct, plan.constraints) }
-        let lines = catalog.plugins.indices.prefix(inventoryLimit).map {
-            PluginCatalog.summaryLine(ref: PluginCatalog.ref(for: $0), plugin: catalog.plugins[$0])
+        if let direct = plan.directPrompt { return Prompt(text: direct, constraints: plan.constraints, ranked: plan.ranked) }
+        let listed = inventory(for: AskFallback.interpret(question), catalog: catalog, limit: limit)
+        let refs = listed.map { PluginCatalog.ref(for: $0) }
+        let lines = zip(refs, listed).map { PluginCatalog.summaryLine(ref: $0, plugin: catalog.plugins[$1]) }
+        let heading = listed.count < catalog.plugins.count
+            ? "Installed plugins (the \(listed.count) most relevant of \(catalog.plugins.count)):"
+            : "Installed plugins:"
+        return Prompt(text: plan.toolPrompt + "\n" + heading + "\n" + lines.joined(separator: "\n"),
+                      constraints: .init(refs: Set(refs)))
+    }
+
+    /// The installed plugins' indices to list, up to `limit`. When there are more, the question's
+    /// category, character and words pick them, so the cut isn't by scan order.
+    static func inventory(for reading: AskInterpretation, catalog: PluginCatalog, limit: Int) -> [Int] {
+        let indices = Array(catalog.plugins.indices)
+        guard indices.count > limit else { return indices }
+        let wanted = Set(reading.character)
+        let scores = indices.map { index in
+            let plugin = catalog.plugins[index]
+            var score = 4 * wanted.intersection(plugin.character).count
+            if let category = reading.category, plugin.categories.contains(category) { score += 6 }
+            for word in reading.words { score += min(PluginSearch.score(word, plugin), 12) }
+            return score
         }
-        let request = "Request: \(question.trimmingCharacters(in: .whitespacesAndNewlines))"
-        return (request + "\nInstalled plugins:\n" + lines.joined(separator: "\n"), .init())
+        // Stable: equal scores keep catalog order.
+        return indices
+            .sorted { scores[$0] != scores[$1] ? scores[$0] > scores[$1] : $0 < $1 }
+            .prefix(limit)
+            .sorted()
     }
 
     /// One server-sent event of the streamed response.
@@ -203,8 +248,9 @@ nonisolated struct ClaudeProvider: AskProvider {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let (prompt, constraints) = ClaudeAPI.prompt(for: question, catalog: catalog)
-                    let request = try ClaudeAPI.request(prompt: prompt, model: model, key: key)
+                    let prompt = ClaudeAPI.prompt(for: question, catalog: catalog)
+                    let constraints = prompt.constraints
+                    let request = try ClaudeAPI.request(prompt: prompt.text, model: model, key: key)
                     let (bytes, response) = try await session.bytes(for: request)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard status == 200 else {
@@ -233,9 +279,11 @@ nonisolated struct ClaudeProvider: AskProvider {
                             break
                         }
                     }
-                    if stopReason == "refusal" { throw ClaudeError.refusal }
+                    // A refusal after some picks streamed keeps them rather than showing both.
+                    if picks.isEmpty, stopReason == "refusal" { throw ClaudeError.refusal }
                     if picks.isEmpty, stopReason != "end_turn" { throw ClaudeError.badAnswer }
-                    continuation.yield(picks)
+                    // As on device: a short answer is filled out from the code's ranked candidates.
+                    continuation.yield(AskEngine.filled(picks, ranked: prompt.ranked, catalog: catalog))
                     continuation.finish()
                 } catch let error as URLError where error.code != .cancelled {
                     continuation.finish(throwing: ClaudeError.from(error))

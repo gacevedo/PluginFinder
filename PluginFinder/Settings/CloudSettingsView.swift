@@ -34,7 +34,7 @@ struct CloudSettingsView: View {
                     LabeledContent("API key") {
                         HStack {
                             Text("Saved in the Keychain").foregroundStyle(.secondary)
-                            Button("Test") { Task { await test(APIKeyStore.claude.read() ?? "") } }
+                            Button("Test") { Task { await testSavedKey() } }
                             Button("Remove", role: .destructive) {
                                 APIKeyStore.claude.delete()
                                 hasKey = false
@@ -70,12 +70,31 @@ struct CloudSettingsView: View {
         .formStyle(.grouped)
         .scrollDisabled(true)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear { hasKey = APIKeyStore.claude.hasKey }
+        .onAppear(perform: readKey)
+    }
+
+    private func readKey() {
+        switch APIKeyStore.claude.lookup() {
+        case .found: hasKey = true
+        case .missing: hasKey = false
+        case .failed(let code):
+            // Show the saved-key row so Remove still works, with why Test can't use it.
+            hasKey = true
+            status = .failed(ClaudeError.keychain(code).errorDescription ?? "")
+        }
+    }
+
+    private func testSavedKey() async {
+        switch APIKeyStore.claude.lookup() {
+        case .found(let key): await test(key)
+        case .missing: hasKey = false; status = .idle
+        case .failed(let code): status = .failed(ClaudeError.keychain(code).errorDescription ?? "")
+        }
     }
 
     private var routeNote: String {
         switch route {
-        case .automatic: "Claude when an API key is saved; otherwise, or when Claude can't be reached, Apple Intelligence on this Mac."
+        case .automatic: "Claude when an API key is saved; otherwise, or when Claude is offline, busy or declines, Apple Intelligence on this Mac."
         case .onDevice: "Apple Intelligence on this Mac. Nothing leaves your Mac."
         case .cloud: "Claude only. Questions fail when it can't be reached."
         }

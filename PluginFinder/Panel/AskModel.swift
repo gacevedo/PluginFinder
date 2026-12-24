@@ -28,6 +28,8 @@ final class AskModel {
     private(set) var question = ""
     private(set) var suggestions: [AskSuggestion] = []
     private(set) var fallbackResults: [Plugin] = []
+    /// The model answering the current question, for the panel's status line.
+    private(set) var backend = AskRoute.Backend.apple
 
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -55,14 +57,19 @@ final class AskModel {
         }
 
         let route = AskRoute.current
-        let key = APIKeyStore.claude.read()
-        switch route.backend(hasKey: key != nil) {
+        let lookup = route == .onDevice ? .missing : APIKeyStore.claude.lookup()
+        if case .failed(let status) = lookup {
+            // A key may be saved: say so rather than quietly answering on device or calling it missing.
+            phase = .failed(ClaudeError.keychain(status).errorDescription ?? "")
+            return
+        }
+        switch route.backend(hasKey: lookup.key != nil) {
         case .missingKey:
             phase = .failed(ClaudeError.missingKey.errorDescription ?? "")
         case .claude:
-            // In Automatic mode an unreachable Claude falls back to the on-device model.
-            run(question, provider: ClaudeProvider(key: key ?? ""), catalog: catalog, plugins: plugins,
-                fallBackToDevice: route == .automatic)
+            // In Automatic mode, a Claude that can't answer falls back to the on-device model.
+            run(question, provider: ClaudeProvider(key: lookup.key ?? ""), backend: .claude, catalog: catalog,
+                plugins: plugins, fallBackToDevice: route == .automatic)
         case .apple:
             askOnDevice(question, catalog: catalog, plugins: plugins)
         }
@@ -73,10 +80,12 @@ final class AskModel {
             showFallback(question, plugins: plugins, reason: reason)
             return
         }
-        run(question, provider: AppleProvider(), catalog: catalog, plugins: plugins, fallBackToDevice: false)
+        run(question, provider: AppleProvider(), backend: .apple, catalog: catalog, plugins: plugins, fallBackToDevice: false)
     }
 
-    private func run(_ question: String, provider: some AskProvider, catalog: PluginCatalog, plugins: [Plugin], fallBackToDevice: Bool) {
+    private func run(_ question: String, provider: some AskProvider, backend: AskRoute.Backend, catalog: PluginCatalog,
+                     plugins: [Plugin], fallBackToDevice: Bool) {
+        self.backend = backend
         phase = .running
         task = Task { [weak self] in
             do {
@@ -89,7 +98,7 @@ final class AskModel {
                 // A newer question or esc replaced this one.
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                if fallBackToDevice, error as? ClaudeError == .offline, suggestions.isEmpty {
+                if fallBackToDevice, (error as? ClaudeError)?.fallsBackToDevice == true, suggestions.isEmpty {
                     askOnDevice(question, catalog: catalog, plugins: plugins)
                 } else if AskEngine.ranOutOfContext(error), suggestions.isEmpty {
                     showFallback(question, plugins: plugins, reason: AskEngine.message(for: error))
