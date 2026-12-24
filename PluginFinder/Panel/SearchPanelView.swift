@@ -145,7 +145,9 @@ struct SearchPanelView: View {
                 KeyHint(key: "↩", label: "Ask")
             } else {
                 KeyHint(key: "↩", label: "Copy name")
-                KeyHint(key: "⌘↩", label: "Show in Finder")
+                if selected(in: results)?.isInstalled ?? true {
+                    KeyHint(key: "⌘↩", label: "Show in Finder")
+                }
             }
             KeyHint(key: "esc", label: state.ask.isRunning ? "Stop" : "Close")
         }
@@ -156,7 +158,7 @@ struct SearchPanelView: View {
     }
 
     private var askStatus: String {
-        guard state.ask.isRunning else { return "Ask · installed plugins only" }
+        guard state.ask.isRunning else { return "Ask" }
         return state.ask.backend == .claude ? "Asking Claude…" : "Thinking on device…"
     }
 
@@ -246,7 +248,8 @@ struct PluginRow: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 4) {
-                ForEach(plugin.formats, id: \.self) { FormatBadge(format: $0, isSelected: isSelected) }
+                ForEach(plugin.formats, id: \.self) { FormatBadge(text: $0.rawValue, isSelected: isSelected) }
+                if !plugin.isInstalled { FormatBadge(text: "Not installed", isSelected: isSelected) }
             }
         }
         .padding(.horizontal, 10)
@@ -275,11 +278,11 @@ struct PluginRow: View {
 }
 
 struct FormatBadge: View {
-    let format: PluginFormat
+    let text: String
     let isSelected: Bool
 
     var body: some View {
-        Text(format.rawValue)
+        Text(text)
             .font(.caption2.weight(.semibold).monospaced())
             .padding(.horizontal, 5)
             .padding(.vertical, 2)

@@ -66,25 +66,10 @@ nonisolated struct PluginCatalog: Sendable {
     /// third-party over Apple's built-in Audio Units, then dedicated over multi-purpose plugins.
     /// Among equally good plugins, one suite's modules don't crowd out the rest.
     func candidates(for reading: AskInterpretation, limit: Int) -> [(ref: String, plugin: Plugin)] {
-        guard let category = reading.category else { return [] }
+        guard reading.category != nil else { return [] }
         let wanted = Set(reading.character)
-        let preferred = Set(reading.prefer)
         let scored: [(index: Int, score: Int)] = plugins.indices.compactMap { index in
-            let plugin = plugins[index]
-            guard plugin.categories.contains(category) else { return nil }
-            var score = 4 * wanted.intersection(plugin.character).count
-            // The problem's preferred character ("muddy" -> clean, linear phase): above name words.
-            score += 2 * preferred.intersection(plugin.character).count
-            // Known for exactly this ("resonances" -> soothe, "chorus" -> a CE-1, not a flanger).
-            if reading.asksFor(plugin) { score += 5 }
-            for word in reading.words {
-                let match = PluginSearch.score(word, plugin)
-                // 12+ is a name, hardware, category or character match; below that, tags and formats.
-                score += match >= 12 ? 3 : match > 0 ? 1 : 0
-            }
-            if plugin.categories.first == category { score += 2 }
-            if plugin.vendor != "Apple" { score += 1 }
-            return (index, score)
+            Self.score(plugins[index], for: reading).map { (index, $0) }
         }
         let required = AskFallback.requiringCharacter(wanted, in: scored) { plugins[$0.index].character }
         let sorted = PluginFamily.collapse(required, plugin: { plugins[$0.index] }, score: \.score)
@@ -97,6 +82,24 @@ nonisolated struct PluginCatalog: Sendable {
         return PluginFamily.spreadingSuites(sorted, plugin: { plugins[$0.index] }, score: \.score)
             .prefix(max(limit, 1))
             .map { (Self.ref(for: $0.index), plugins[$0.index]) }
+    }
+
+    /// How well a plugin fits a question that names a category; nil outside that category.
+    static func score(_ plugin: Plugin, for reading: AskInterpretation) -> Int? {
+        guard let category = reading.category, plugin.categories.contains(category) else { return nil }
+        var score = 4 * Set(reading.character).intersection(plugin.character).count
+        // The problem's preferred character ("muddy" -> clean, linear phase): above name words.
+        score += 2 * Set(reading.prefer).intersection(plugin.character).count
+        // Known for exactly this ("resonances" -> soothe, "chorus" -> a CE-1, not a flanger).
+        if reading.asksFor(plugin) { score += 5 }
+        for word in reading.words {
+            let match = PluginSearch.score(word, plugin)
+            // 12+ is a name, hardware, category or character match; below that, tags and formats.
+            score += match >= 12 ? 3 : match > 0 ? 1 : 0
+        }
+        if plugin.categories.first == category { score += 2 }
+        if plugin.vendor != "Apple" { score += 1 }
+        return score
     }
 
     /// Plugins of any category with the character a question asks for ("something warm"):
@@ -119,10 +122,7 @@ nonisolated struct PluginCatalog: Sendable {
     /// matching more of its words first. Category and character words ("compressor", "warm") don't
     /// count: they are handled by `candidates(for:limit:)`.
     func namedMatches(for reading: AskInterpretation, limit: Int) -> [(ref: String, plugin: Plugin)] {
-        let words = reading.words.filter { word in
-            !PluginCategory.allCases.contains { $0.searchTerms.contains(word) }
-                && !PluginCharacter.allCases.contains { $0.searchTerms.contains(word) }
-        }
+        let words = Self.nameableWords(reading)
         guard !words.isEmpty else { return [] }
         let scored: [(index: Int, score: Int, byName: Int)] = plugins.indices.compactMap { index in
             let score = words.filter { Self.names(plugins[index], $0) }.count
@@ -137,6 +137,14 @@ nonisolated struct PluginCatalog: Sendable {
             }
             .prefix(max(limit, 1))
             .map { (Self.ref(for: $0.index), plugins[$0.index]) }
+    }
+
+    /// The question's words that could name a product: not category or character words.
+    static func nameableWords(_ reading: AskInterpretation) -> [String] {
+        reading.words.filter { word in
+            !PluginCategory.allCases.contains { $0.searchTerms.contains(word) }
+                && !PluginCharacter.allCases.contains { $0.searchTerms.contains(word) }
+        }
     }
 
     /// True when a question word names this plugin: a word of its name or vendor, or of the

@@ -23,13 +23,11 @@ struct AskResultsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 8)
-                if ask.fallbackResults.isEmpty {
+                if ask.plugins.isEmpty {
                     message("No matches", "magnifyingglass",
                             "Name a kind of plugin (compressor, reverb, EQ) or a character (vintage, tape, clean).")
                 } else {
-                    list(ask.fallbackResults, plugin: { $0 }) { plugin, index in
-                        PluginRow(plugin: plugin, isSelected: index == selection)
-                    }
+                    list(ask.plugins)
                 }
             }
         case .running where ask.suggestions.isEmpty:
@@ -39,7 +37,7 @@ struct AskResultsView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .done where ask.suggestions.isEmpty:
+        case .done where ask.plugins.isEmpty:
             message("Nothing installed fits", "puzzlepiece.extension",
                     "Try describing the sound differently, or search by name with ⇥.")
         default:
@@ -50,25 +48,31 @@ struct AskResultsView: View {
                         .foregroundStyle(.orange)
                         .padding(8)
                 }
-                list(ask.suggestions, plugin: \.plugin) { suggestion, index in
-                    PluginRow(plugin: suggestion.plugin, isSelected: index == selection)
-                }
+                list(ask.plugins)
             }
         }
     }
 
     /// Rows get their item, never an index into the model's arrays: a new question empties those
     /// arrays while SwiftUI may still update the old rows, and indexing them then crashed.
-    private func list<Item: Identifiable>(
-        _ items: [Item], plugin: @escaping (Item) -> Plugin, @ViewBuilder row: @escaping (Item, Int) -> some View
-    ) -> some View {
-        ScrollViewReader { proxy in
+    /// Installed plugins first, then the others under their own heading.
+    private func list(_ items: [Plugin]) -> some View {
+        let firstMissing = items.first { !$0.isInstalled }?.id
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 4) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        row(item, index)
+                        if item.id == firstMissing {
+                            Text(index == 0 ? "Nothing installed fits. You could look at:" : "You don't have these, but they fit too")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.top, 8)
+                        }
+                        PluginRow(plugin: item, isSelected: index == selection)
                             .contentShape(Rectangle())
-                            .onTapGesture(count: 2) { copyName(plugin(item)) }
+                            .onTapGesture(count: 2) { copyName(item) }
                             .onTapGesture { selection = index }
                     }
                 }

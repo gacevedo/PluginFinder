@@ -52,6 +52,9 @@ nonisolated struct Plugin: Identifiable, Codable, Hashable, Sendable {
         locations.sorted { $0.format < $1.format }.lazy.compactMap(\.url).first
     }
 
+    /// False for a suggestion from the knowledge base (NotInstalled): scanned plugins have a format.
+    var isInstalled: Bool { !formats.isEmpty }
+
     var vendorName: String { vendor ?? "" }
     var categorySummary: String { categories.map(\.shortName).joined(separator: ", ") }
     var characterSummary: String { character.map(\.displayName).joined(separator: ", ") }

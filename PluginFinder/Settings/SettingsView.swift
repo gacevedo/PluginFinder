@@ -23,6 +23,7 @@ private struct GeneralSettingsView: View {
     @Bindable var hotKeys: HotKeyManager
     let launchAtLogin: LaunchAtLogin
     @AppStorage(AskSettings.enabledKey) private var askEnabled = true
+    @AppStorage(AskSettings.notInstalledKey) private var suggestsNotInstalled = true
     @State private var askAvailability = AskAvailability.available
 
     var body: some View {
@@ -68,9 +69,11 @@ private struct GeneralSettingsView: View {
 
             Section {
                 Toggle("Ask in plain language (⇥ in the panel)", isOn: $askEnabled)
+                Toggle("Also suggest plugins I don't have", isOn: $suggestsNotInstalled)
+                    .disabled(!askEnabled)
                 switch askAvailability {
                 case .available:
-                    Text("Answers suggest installed plugins only. Choose the model in the Cloud tab.")
+                    Text("Your own plugins come first. Choose the model in the Cloud tab.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 case .unavailable(let reason):

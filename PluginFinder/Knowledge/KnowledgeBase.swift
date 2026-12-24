@@ -36,22 +36,36 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     struct Entry: Decodable, Sendable {
         var vendor: String?
         var names: [[String]]
+        /// The names as written, for showing a plugin that isn't installed.
+        var titles: [String]
         var categories: [PluginCategory]
         var character: [PluginCharacter]
         var emulates: [String]
         /// See Hardware.goodFor; a plugin also gets the words of the hardware it emulates.
         var goodFor: [String]
+        /// Widely used: breaks ties between suggestions that aren't installed.
+        var isPopular: Bool
 
-        enum CodingKeys: String, CodingKey { case vendor, names, categories, character, emulates, goodFor }
+        enum CodingKeys: String, CodingKey { case vendor, names, categories, character, emulates, goodFor, isPopular = "popular" }
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             vendor = try c.decodeIfPresent(String.self, forKey: .vendor)
-            names = try (c.decodeIfPresent([String].self, forKey: .names) ?? []).map(NameWords.words)
+            titles = try c.decodeIfPresent([String].self, forKey: .names) ?? []
+            names = titles.map(NameWords.words)
+            isPopular = try c.decodeIfPresent(Bool.self, forKey: .isPopular) ?? false
             categories = try c.decodeIfPresent([PluginCategory].self, forKey: .categories) ?? []
             character = try c.decodeIfPresent([PluginCharacter].self, forKey: .character) ?? []
             emulates = try c.decodeIfPresent([String].self, forKey: .emulates) ?? []
             goodFor = try c.decodeIfPresent([String].self, forKey: .goodFor) ?? []
+        }
+
+        /// True when a plugin's name words are one of these names, give or take a version or variant.
+        func covers(_ words: [String]) -> Bool {
+            names.contains { known in
+                guard let rest = KnowledgeBase.remainder(of: words, after: known) else { return false }
+                return rest.allSatisfy { $0.allSatisfy(\.isNumber) || KnowledgeBase.variantWords.contains($0) }
+            }
         }
 
         /// `names` are the vendor name a plugin reports and the one it is an alias of.
@@ -91,6 +105,10 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     /// Other names plugins report for a vendor: "Brainworx" and its partner brands are entered
     /// under "Plugin Alliance". Matched exactly, so "SPL" isn't "Splice".
     var vendorAliases: [String: [String]] = [:]
+    /// Who sells the plugins entered without a vendor (they match any: UAD has bx_digital too).
+    var unnamedVendor: String?
+    /// Vendors never suggested when missing: their plugins come with a system, DAW or service.
+    var notSold: [String] = []
 
     static let empty = KnowledgeBase(hardware: [], plugins: [])
 
@@ -100,7 +118,7 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         self.problems = problems
     }
 
-    enum CodingKeys: String, CodingKey { case hardware, plugins, problems, vendorAliases }
+    enum CodingKeys: String, CodingKey { case hardware, plugins, problems, vendorAliases, unnamedVendor, notSold }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -108,6 +126,8 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         plugins = try c.decode([Entry].self, forKey: .plugins)
         problems = try c.decodeIfPresent([Problem].self, forKey: .problems) ?? []
         vendorAliases = try c.decodeIfPresent([String: [String]].self, forKey: .vendorAliases) ?? [:]
+        unnamedVendor = try c.decodeIfPresent(String.self, forKey: .unnamedVendor)
+        notSold = try c.decodeIfPresent([String].self, forKey: .notSold) ?? []
     }
 
     static func load(from url: URL) throws -> KnowledgeBase {
@@ -146,10 +166,7 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         let vendors = vendorNames(vendor)
         return plugins.first { entry in
             // The name first: it's a cheap check, and cleaning up vendor names for every entry isn't.
-            entry.names.contains { known in
-                guard let rest = Self.remainder(of: words, after: known) else { return false }
-                return rest.allSatisfy { $0.allSatisfy(\.isNumber) || Self.variantWords.contains($0) }
-            } && entry.matchesVendor(vendors)
+            entry.covers(words) && entry.matchesVendor(vendors)
         }
     }
 

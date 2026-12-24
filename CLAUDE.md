@@ -47,6 +47,9 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   over raw HTTPS, since Swift has no official SDK; key in the Keychain via `APIKeyStore`). `AskRoute`
   (Settings › Cloud) chooses between them. Claude gets the same code-picked candidates, or the
   installed list when there are none.
+  `NotInstalled` adds up to two knowledge-base plugins the user doesn't have, picked in code (never by
+  the model) and shown below the answer; only clear fits. `popular` in the JSON breaks ties, `notSold`
+  lists vendors never suggested, `unnamedVendor` is who sells the entries without a vendor.
 - `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)

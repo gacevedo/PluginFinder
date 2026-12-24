@@ -5,6 +5,13 @@ nonisolated enum AskSettings {
     /// UserDefaults key for the Settings toggle; Ask mode is on unless turned off.
     static let enabledKey = "askEnabled"
 
+    /// Settings toggle for suggesting plugins that aren't installed; on unless turned off.
+    static let notInstalledKey = "askSuggestsNotInstalled"
+
+    static var suggestsNotInstalled: Bool {
+        UserDefaults.standard.object(forKey: notInstalledKey) as? Bool ?? true
+    }
+
     static var isEnabled: Bool {
         UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
     }
@@ -28,6 +35,14 @@ final class AskModel {
     private(set) var question = ""
     private(set) var suggestions: [AskSuggestion] = []
     private(set) var fallbackResults: [Plugin] = []
+    /// Fitting plugins the user doesn't have; shown below the results once the answer is complete.
+    private var found: [Plugin] = []
+    var notInstalled: [Plugin] {
+        switch phase {
+        case .done, .fallback: found
+        case .idle, .running, .failed: []
+        }
+    }
     /// The model answering the current question, for the panel's status line.
     private(set) var backend = AskRoute.Backend.apple
 
@@ -37,8 +52,8 @@ final class AskModel {
 
     /// Plugins in result order, for keyboard selection.
     var plugins: [Plugin] {
-        if case .fallback = phase { return fallbackResults }
-        return suggestions.map(\.plugin)
+        if case .fallback = phase { return fallbackResults + notInstalled }
+        return suggestions.map(\.plugin) + notInstalled
     }
 
     func ask(_ question: String, plugins: [Plugin]) {
@@ -50,7 +65,11 @@ final class AskModel {
         fallbackResults = []
 
         let catalog = PluginCatalog(plugins: plugins)
-        guard catalog.recognizes(AskFallback.interpret(question)) else {
+        let reading = AskFallback.interpret(question)
+        found = AskSettings.suggestsNotInstalled ? NotInstalled.suggestions(for: reading, installed: plugins) : []
+        guard catalog.recognizes(reading) else {
+            // "Crystalline": nothing installed, but a product we know.
+            if !found.isEmpty { phase = .done; return }
             // Nothing to go on ("testing"): the model would still find something, unrelated.
             phase = .failed(AskEngine.unclear)
             return
@@ -127,5 +146,6 @@ final class AskModel {
         question = ""
         suggestions = []
         fallbackResults = []
+        found = []
     }
 }

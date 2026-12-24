@@ -66,6 +66,8 @@ nonisolated enum AskReport {
                 lines.append("- not understood")
                 continue
             }
+            let missing = NotInstalled.suggestions(for: AskFallback.interpret(question), installed: plugins)
+            lines.append("- not installed: " + (missing.isEmpty ? "none" : missing.map(\.name).joined(separator: ", ")))
             let plan = AskEngine.plan(for: question, catalog: catalog)
             let candidates = plan.ranked.compactMap { catalog.plugin(ref: $0)?.name }
             lines.append("- candidates: " + (candidates.isEmpty ? "none, the model searches" : candidates.joined(separator: ", ")))
