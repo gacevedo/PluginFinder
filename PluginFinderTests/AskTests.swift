@@ -320,6 +320,26 @@ struct AskTests {
         #expect(PluginFamily.suite(plugin("UAD Neve 1073", "Universal Audio", [.eq])) == nil)
     }
 
+    @Test func knownPluginsLeadTheModelsPicks() {
+        let catalog = catalog // p1 Pro-C 2, p2 CLA-2A, p3 CLA-76, p4 Decapitator, p5 ValhallaRoom
+        let picks = AskResolver.resolve(["p1", "p3"], in: catalog)
+        func names(_ known: [String]) -> [String] {
+            AskEngine.leading(picks, known: known, catalog: catalog).map(\.plugin.name)
+        }
+        #expect(names([]) == ["Pro-C 2", "CLA-76"])
+        #expect(names(["p2", "p3"]) == ["CLA-76", "CLA-2A", "Pro-C 2"])
+    }
+
+    @Test func resolverReadsARefFromACopiedLine() {
+        let found = AskResolver.resolve(["p2: CLA-2A by Waves; Compressor"], in: catalog)
+        #expect(found.map(\.plugin.name) == ["CLA-2A"])
+    }
+
+    @Test func answerSchemaBuildsForFewCandidates() throws {
+        _ = try AskEngine.schema(refs: ["p1"])
+        _ = try AskEngine.schema(refs: (1...12).map { "p\($0)" })
+    }
+
     @Test func promptNamesTheProblemPreference() {
         let plan = AskEngine.plan(for: "glue the mix bus", catalog: catalog)
         #expect(plan.directPrompt?.contains("Compressor plugins; for this problem, prefer vca, console, punchy") == true)

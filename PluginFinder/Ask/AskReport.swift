@@ -76,7 +76,8 @@ nonisolated enum AskReport {
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// The final list, with a bar between the model's own picks and those filled in by the code.
+    /// The final list, with a bar before the plugins filled in from the code's ranking. Before it are
+    /// the model's picks, led by any plugins known for the job.
     private static func answer(_ question: String, catalog: PluginCatalog) async -> String {
         var updates: [[AskSuggestion]] = []
         do {

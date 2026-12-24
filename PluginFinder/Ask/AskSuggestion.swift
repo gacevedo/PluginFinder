@@ -25,7 +25,8 @@ nonisolated enum AskResolver {
     static func resolve(_ refs: [String], in catalog: PluginCatalog, constraints: Constraints = Constraints()) -> [AskSuggestion] {
         var seen: Set<Plugin.ID> = []
         return refs.compactMap { ref in
-            let ref = ref.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            // The model sometimes copies the whole line ("p12: Pro-Q 4 by FabFilter; EQ").
+            let ref = ref.prefix { $0 != ":" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             guard constraints.refs?.contains(ref) ?? true,
                   let plugin = catalog.plugin(ref: ref),
                   constraints.category.map(plugin.categories.contains) ?? true,

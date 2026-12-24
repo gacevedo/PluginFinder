@@ -48,7 +48,6 @@ nonisolated enum AskEngine {
     static let directInstructions = """
         You help a music producer choose an audio plugin from the plugins installed on their Mac.
         Pick the three to five candidates that best fit the request, using their exact ref, best fit first.
-        If no candidate fits, return an empty list.
         """
 
     /// Shown instead of calling the model for a question with nothing to go on.
@@ -60,6 +59,8 @@ nonisolated enum AskEngine {
         var directPrompt: String?
         /// The code-picked candidates' refs, best first, to fill out a short answer.
         var ranked: [String] = []
+        /// Those of `ranked` known for the job asked about (Plugin.goodFor); they lead the answer.
+        var known: [String] = []
         var toolPrompt: String
         var constraints: AskResolver.Constraints
     }
@@ -72,7 +73,8 @@ nonisolated enum AskEngine {
         func direct(_ found: [(ref: String, plugin: Plugin)], _ heading: String, category: PluginCategory? = nil) -> Plan {
             let lines = found.map { PluginCatalog.summaryLine(ref: $0.ref, plugin: $0.plugin) }
             let prompt = "\(request)\nCandidates (\(heading)):\n" + lines.joined(separator: "\n")
-            return Plan(directPrompt: prompt, ranked: found.map(\.ref), toolPrompt: toolPrompt,
+            return Plan(directPrompt: prompt, ranked: found.map(\.ref),
+                        known: found.filter { hint.asksFor($0.plugin) }.map(\.ref), toolPrompt: toolPrompt,
                         constraints: .init(refs: Set(found.map(\.ref)), category: category))
         }
         guard let category = hint.category, !category.isInstrument else {
@@ -122,6 +124,28 @@ nonisolated enum AskEngine {
     /// Up to this many suggestions; a shorter answer from the model is filled from the code's ranking.
     static let resultCount = 5
 
+    /// The model's picks, led by the plugins known for the job (in the model's order where it picked
+    /// them). Left to itself, the model answered "tame harsh resonances" without soothe.
+    static func leading(_ picks: [AskSuggestion], known: [String], catalog: PluginCatalog) -> [AskSuggestion] {
+        let known = known.compactMap { catalog.plugin(ref: $0) }.map(AskSuggestion.init)
+        let picked = picks.filter(known.contains)
+        return Array((picked + known.filter { !picked.contains($0) } + picks.filter { !known.contains($0) }).prefix(resultCount))
+    }
+
+    /// An answer that can only be candidates' refs. Asked for refs as free text, the model often
+    /// copied the candidate's whole line instead, which matched nothing.
+    static func schema(refs: [String]) throws -> GenerationSchema {
+        let list = DynamicGenerationSchema(
+            arrayOf: DynamicGenerationSchema(name: "Ref", anyOf: refs),
+            minimumElements: min(3, refs.count),
+            maximumElements: min(resultCount, refs.count)
+        )
+        let root = DynamicGenerationSchema(name: "Suggestions", properties: [
+            .init(name: "refs", description: "Refs of the candidates that fit the request, best fit first", schema: list),
+        ])
+        return try GenerationSchema(root: root, dependencies: [])
+    }
+
     /// The model's picks first, then the code's ranked candidates it left out, up to `resultCount`.
     /// The small model, asked only for refs, often picked one plugin or none.
     static func filled(_ picks: [AskSuggestion], ranked: [String], catalog: PluginCatalog) -> [AskSuggestion] {
@@ -138,30 +162,30 @@ nonisolated enum AskEngine {
         AsyncThrowingStream { continuation in
             let task = Task {
                 let plan = plan(for: question, catalog: catalog)
-                var picks: [AskSuggestion] = []
-                func run(_ session: LanguageModelSession, _ prompt: String) async throws {
-                    let stream = session.streamResponse(
-                        to: prompt,
-                        generating: GeneratedSuggestions.self,
-                        options: GenerationOptions(maximumResponseTokens: 100)
-                    )
-                    for try await snapshot in stream {
-                        let refs = snapshot.content.refs ?? []
-                        picks = AskResolver.resolve(refs, in: catalog, constraints: plan.constraints)
-                        continuation.yield(picks)
-                    }
-                }
+                let options = GenerationOptions(maximumResponseTokens: 100)
 
                 do {
                     if let direct = plan.directPrompt {
-                        try await run(LanguageModelSession(instructions: directInstructions), direct)
+                        var picks: [AskSuggestion] = []
+                        let stream = LanguageModelSession(instructions: directInstructions)
+                            .streamResponse(to: direct, schema: try schema(refs: plan.ranked), options: options)
+                        for try await snapshot in stream {
+                            // Missing until the model starts the list.
+                            let refs = (try? snapshot.content.value([String].self, forProperty: "refs")) ?? []
+                            let found = AskResolver.resolve(refs, in: catalog, constraints: plan.constraints)
+                            picks = leading(found, known: plan.known, catalog: catalog)
+                            continuation.yield(picks)
+                        }
                         continuation.yield(filled(picks, ranked: plan.ranked, catalog: catalog))
                     } else {
                         let session = LanguageModelSession(
                             tools: [SearchPluginsTool(catalog: catalog, budget: ToolBudget(calls: 2))],
                             instructions: instructions
                         )
-                        try await run(session, plan.toolPrompt)
+                        let stream = session.streamResponse(to: plan.toolPrompt, generating: GeneratedSuggestions.self, options: options)
+                        for try await snapshot in stream {
+                            continuation.yield(AskResolver.resolve(snapshot.content.refs ?? [], in: catalog, constraints: plan.constraints))
+                        }
                     }
                     continuation.finish()
                 } catch {
