@@ -19,6 +19,32 @@ struct ReaperScriptTests {
         #expect(script.items[0].choices.map(\.ident) == ["/Pro-Q 4.vst3", "FabFilter: Pro-Q 4", nil])
     }
 
+    @Test func triesThePreferredFormatFirst() throws {
+        let all = plugin([
+            PluginLocation(format: .au, path: "/Q.component", hostName: "FabFilter: Q"),
+            PluginLocation(format: .clap, path: "/Q.clap", hostName: "Q"),
+            PluginLocation(format: .vst3, path: "/Q.vst3", hostName: "Q"),
+        ])
+        let au = try #require(ReaperScript(plugin: all, preferring: .au))
+        #expect(au.items[0].choices.map(\.prefix) == ["AU", "VST3", "CLAP"])
+        let clap = try #require(ReaperScript(title: "Chain", plugins: [all, all], preferring: .clap))
+        #expect(clap.items.map { $0.choices.map(\.prefix) } == Array(repeating: ["CLAP", "VST3", "AU"], count: 2))
+        // Not installed in the preferred format: the others are still there.
+        let vst3 = plugin([PluginLocation(format: .vst3, path: "/Q.vst3", hostName: "Q")])
+        #expect(ReaperScript(plugin: vst3, preferring: .au)?.items[0].choices.map(\.prefix) == ["VST3"])
+    }
+
+    @Test func readsThePreferredFormat() throws {
+        let suite = "InsertFormatTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(InsertFormat.preferred(in: defaults) == .vst3)
+        defaults.set("AU", forKey: InsertFormat.defaultsKey)
+        #expect(InsertFormat.preferred(in: defaults) == .au)
+        defaults.set("AAX", forKey: InsertFormat.defaultsKey) // REAPER can't load it
+        #expect(InsertFormat.preferred(in: defaults) == .vst3)
+    }
+
     @Test func wavesAudioUnitsAreFoundAsVST3() throws {
         let script = try #require(ReaperScript(plugin: plugin([
             PluginLocation(format: .au, path: "/WaveShell.component", hostName: "Waves: Rogue Rack (m->s)"),

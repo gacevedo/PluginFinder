@@ -23,7 +23,8 @@ shortcut in Settings.
 | **esc** | Stop a running answer, or close the panel |
 
 Inserting works with REAPER as it is, with nothing to set up. It uses the VST3 version when there is
-one, then the Audio Unit, then CLAP, and undoes in one step.
+one, then the Audio Unit, then CLAP, and undoes in one step. You can put another format first in
+Settings.
 
 ### Ask
 

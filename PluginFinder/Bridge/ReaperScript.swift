@@ -1,5 +1,25 @@
 import Foundation
 
+/// Which format is inserted when a plugin is installed in several, chosen in Settings.
+nonisolated enum InsertFormat {
+    static let defaultsKey = "insertFormat"
+    static let standard = PluginFormat.vst3
+    /// The formats REAPER can load, in the order they are tried by default.
+    static let all: [PluginFormat] = [.vst3, .au, .clap]
+
+    static var preferred: PluginFormat { preferred(in: .standard) }
+
+    static func preferred(in defaults: UserDefaults) -> PluginFormat {
+        let saved = defaults.string(forKey: defaultsKey).flatMap(PluginFormat.init(rawValue:))
+        return saved.flatMap { all.contains($0) ? $0 : nil } ?? standard
+    }
+
+    /// The preferred format, then the others in their default order.
+    static func order(preferring format: PluginFormat) -> [PluginFormat] {
+        all.filter { $0 == format } + all.filter { $0 != format }
+    }
+}
+
 /// The Lua script that inserts a plugin, or a chain in order, on REAPER's selected tracks: a request table followed
 /// by the bundled ReaperInsert.lua.
 nonisolated struct ReaperScript: Equatable, Sendable {
@@ -23,13 +43,16 @@ nonisolated struct ReaperScript: Equatable, Sendable {
     /// In signal order.
     var items: [Item]
 
-    init?(plugin: Plugin) { self.init(title: plugin.name, plugins: [plugin]) }
+    init?(plugin: Plugin, preferring format: PluginFormat = InsertFormat.standard) {
+        self.init(title: plugin.name, plugins: [plugin], preferring: format)
+    }
 
     /// nil when REAPER can load none of the plugins.
-    init?(title: String, plugins: [Plugin]) {
+    init?(title: String, plugins: [Plugin], preferring format: PluginFormat = InsertFormat.standard) {
         self.title = title
+        let order = InsertFormat.order(preferring: format)
         items = plugins.map { plugin in
-            Item(name: plugin.name, choices: [PluginFormat.vst3, .au, .clap].flatMap { format in
+            Item(name: plugin.name, choices: order.flatMap { format in
                 plugin.locations.filter { $0.format == format }.flatMap(Self.choices)
             })
         }
@@ -45,7 +68,7 @@ nonisolated struct ReaperScript: Equatable, Sendable {
             guard let name else { return [] }
             return [wavesVST3(name), Choice(prefix: "AU", ident: name, name: name)].compactMap { $0 }
         case .clap:
-            // How REAPER identifies CLAP plugins is unchecked, so these go by name.
+            // REAPER identifies these by the id inside the binary, which a scan never loads, so they go by name.
             return name.map { [Choice(prefix: "CLAP", ident: nil, name: $0)] } ?? []
         case .aax:
             return []

@@ -253,7 +253,7 @@ struct SearchPanelView: View {
     }
 
     private func choose(_ plugin: Plugin) {
-        guard state.canInsert(plugin), let script = ReaperScript(plugin: plugin) else { return copyName(plugin) }
+        guard state.canInsert(plugin), let script = ReaperScript(plugin: plugin, preferring: InsertFormat.preferred) else { return copyName(plugin) }
         insert(script)
     }
 

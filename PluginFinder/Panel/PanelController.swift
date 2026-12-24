@@ -33,7 +33,7 @@ final class PanelState {
     /// The chain Ask answered with, when it can be inserted as a whole.
     var insertableChain: ReaperScript? {
         guard insert != nil, let chain = ask.chain else { return nil }
-        return ReaperScript(title: chain.title, plugins: chain.steps.map(\.plugin))
+        return ReaperScript(title: chain.title, plugins: chain.steps.map(\.plugin), preferring: InsertFormat.preferred)
     }
 
     /// Closes the panel once everything is in. A problem is shown instead, and the panel stays.

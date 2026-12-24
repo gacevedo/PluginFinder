@@ -41,13 +41,13 @@ Before this phase `KnowledgeBase.json` knew 84 pieces of hardware and 61 plugins
 REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plugin (M6).
 - How it works: when the panel opens over REAPER, ↩ writes a small Lua script and hands it to that running copy with `REAPER -nonewinst -noactivate`. Nothing to install or turn on in REAPER, and no socket, OSC or background script. (Checked with REAPER 7.86: the script runs in under 0.3 s and REAPER keeps its focus)
 - Exact plugin, not a name search: the scan keeps what a DAW calls each format (the VST3 bundle's path, the Audio Unit's "Vendor: Name"), and the script looks that up in REAPER's own plugin list
-- Format: VST3, then AU, then CLAP; the next one is tried when REAPER doesn't have the plugin in that format or can't load it. AAX-only plugins can only be copied
+- Format: VST3, then AU, then CLAP, or the format chosen in Settings first; the next one is tried when REAPER doesn't have the plugin in that format or can't load it. AAX-only plugins can only be copied
 - Panel: ↩ "Insert on track" when REAPER is in front, ⌥↩ copies the name; elsewhere ↩ still copies. Problems (no track selected, plugin not in REAPER's list, no reply) show in the panel, which stays open
 - Goes on every selected track, the master included, as one undo step. The plugin's window opens when there is one track
 - Guard rails: only ever talk to the running copy that was in front, with its own `-cfgfile`, because `-nonewinst` starts a new REAPER when it finds none; a script that REAPER picks up late does nothing
 - Status: single plugins are done and checked live: 391 of the 393 plugins installed here are in REAPER's list (the other two are Apple units REAPER doesn't offer). Waves is looked up as VST3 by name, since REAPER leaves out its Audio Units
 - Chains: ⇧↩ (or the button above the list) inserts a whole Ask chain in signal order as one undo step, and opens the track's FX list. Steps that are not installed or don't load are left out and named in the panel
-- Next: choose the preferred format in Settings; a live check with a CLAP plugin (none installed here)
+- CLAP is checked live with Surge XT 1.4.0, alone and in a chain. It is looked up by name, because REAPER identifies it by an id that only the binary holds
 - Dropped: Bitwig and Live bridges, and the local engine API they needed. M6 brings its own connection to the app
 
 ## M6: Wrapper plugin (every DAW)
