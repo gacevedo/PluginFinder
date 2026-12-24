@@ -11,6 +11,13 @@ nonisolated struct AskInterpretation: Hashable, Sendable {
     /// Character the named problem calls for ("muddy" -> clean, precise EQs): ranks, never excludes.
     /// Empty unless the problem's category is the question's category.
     var prefer: [PluginCharacter] = []
+    /// Every word of the question, for matching the phrases in `Plugin.goodFor`.
+    var tokens: [String] = []
+
+    /// True when the question asks for a job this plugin is known for ("tame resonances" -> soothe).
+    func asksFor(_ plugin: Plugin) -> Bool {
+        plugin.goodFor.contains { AskFallback.mentions($0, in: tokens) }
+    }
 
     var isEmpty: Bool { category == nil && character.isEmpty }
 
@@ -36,12 +43,15 @@ nonisolated enum AskFallback {
         var effect: PluginCategory?
         var problem: KnowledgeBase.Problem?
         var instrument: PluginCategory?
-        for token in tokens(question) {
+        let tokens = tokens(question)
+        result.tokens = tokens
+        for (index, token) in tokens.enumerated() {
             if materialWords.contains(token) {
                 // Not a category: "space for a guitar" asks for a reverb, not an amp.
             } else if let category = PluginCategory.allCases.first(where: { $0.searchTerms.contains { matches(token, $0) } }) {
                 if category.isInstrument { instrument = instrument ?? category } else { effect = effect ?? category }
-            } else if problem == nil, let named = problems.first(where: { $0.words.contains { matches(token, $0) } }) {
+            } else if problem == nil, !isCharacter(token),
+                      let named = problems.first(where: { $0.words.contains { begins($0, at: index, of: tokens) } }) {
                 problem = named
             }
             for character in PluginCharacter.allCases
@@ -86,6 +96,7 @@ nonisolated enum AskFallback {
             if plugin.emulates.contains(where: { hardware in hardwareKeys.contains { hardware.matchKey.contains($0) } }) {
                 score += 3
             }
+            if reading.asksFor(plugin) { score += 3 }
             if reading.category != nil || score > 0 { scored.append((plugin, score)) }
         }
         let required = requiringCharacter(wanted, in: scored) { $0.plugin.character }
@@ -107,6 +118,22 @@ nonisolated enum AskFallback {
             .filter { !$0.isEmpty }
     }
 
+    /// "punchy" asks for a character, although it shares a stem with the problem word "punch".
+    private static func isCharacter(_ token: String) -> Bool {
+        PluginCharacter.allCases.contains { $0.searchTerms.contains(token) }
+    }
+
+    /// True when the words of `phrase` ("low end") start at this position of the question.
+    private static func begins(_ phrase: String, at index: Int, of tokens: [String]) -> Bool {
+        let words = phrase.split(separator: " ").map(String.init)
+        guard !words.isEmpty, index + words.count <= tokens.count else { return false }
+        return zip(tokens[index...], words).allSatisfy { matches($0, $1) }
+    }
+
+    static func mentions(_ phrase: String, in tokens: [String]) -> Bool {
+        tokens.indices.contains { begins(phrase, at: $0, of: tokens) }
+    }
+
     /// A word matches a search term exactly, or as a stem of at least four letters either way:
     /// "compress" ~ "compressor", "verbs" ~ "verb", "warmth" ~ "warm".
     static func matches(_ token: String, _ term: String) -> Bool {
@@ -119,5 +146,7 @@ nonisolated enum AskFallback {
         "the", "and", "for", "with", "that", "this", "some", "more", "less", "like", "make", "want",
         "need", "add", "get", "give", "plugin", "plugins", "sound", "sounds", "something", "from", "into",
         "on", "my", "a", "an", "to", "of",
+        // What the plugin goes on, though many names contain them ("elysia alpha mix").
+        "mix", "master", "track", "song",
     ]
 }

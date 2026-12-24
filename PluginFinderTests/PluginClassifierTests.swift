@@ -262,6 +262,11 @@ struct UniversalAudioKnowledgeTests {
         #expect(classified("UAD Precision Enhancer kHz").character == [.bright])
     }
 
+    @Test func pluginsInheritWhatTheirHardwareIsGoodFor() {
+        #expect(classified("UAD Brigade Chorus").goodFor == ["chorus"]) // through the CE-1 it emulates
+        #expect(classified("UAD Roland Dimension D").goodFor == ["chorus"])
+    }
+
     @Test func ampRoomsAreNotRooms() {
         let amp = classified("UAD Softube Metal Amp Room")
         #expect(amp.categories == [.amp])

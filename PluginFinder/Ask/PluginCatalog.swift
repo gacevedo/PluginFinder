@@ -59,10 +59,12 @@ nonisolated struct PluginCatalog: Sendable {
     /// small model chooses categories badly ("Fix muddy vocal" -> amps) but ranks well.
     ///
     /// Keeps one plugin per family (PluginFamily). Within the category, requires the question's character (see AskFallback.requiringCharacter),
-    /// then ranks by how much of it a plugin has, then by the character the named problem
+    /// then ranks by how much of it a plugin has, whether it is known for the job asked about
+    /// (Plugin.goodFor), then by the character the named problem
     /// prefers (knowledge base), then by the question's words (a name,
     /// tag or modeled hardware they match), then plugins whose main category it is, then
     /// third-party over Apple's built-in Audio Units, then dedicated over multi-purpose plugins.
+    /// Among equally good plugins, one suite's modules don't crowd out the rest.
     func candidates(for reading: AskInterpretation, limit: Int) -> [(ref: String, plugin: Plugin)] {
         guard let category = reading.category else { return [] }
         let wanted = Set(reading.character)
@@ -73,6 +75,8 @@ nonisolated struct PluginCatalog: Sendable {
             var score = 4 * wanted.intersection(plugin.character).count
             // The problem's preferred character ("muddy" -> clean, linear phase): above name words.
             score += 2 * preferred.intersection(plugin.character).count
+            // Known for exactly this ("resonances" -> soothe, "chorus" -> a CE-1, not a flanger).
+            if reading.asksFor(plugin) { score += 5 }
             for word in reading.words {
                 let match = PluginSearch.score(word, plugin)
                 // 12+ is a name, hardware, category or character match; below that, tags and formats.
@@ -83,13 +87,14 @@ nonisolated struct PluginCatalog: Sendable {
             return (index, score)
         }
         let required = AskFallback.requiringCharacter(wanted, in: scored) { plugins[$0.index].character }
-        return PluginFamily.collapse(required, plugin: { plugins[$0.index] }, score: \.score)
+        let sorted = PluginFamily.collapse(required, plugin: { plugins[$0.index] }, score: \.score)
             .sorted {
                 if $0.score != $1.score { return $0.score > $1.score }
                 let (a, b) = (plugins[$0.index], plugins[$1.index])
                 if a.categories.count != b.categories.count { return a.categories.count < b.categories.count }
                 return a.name.localizedStandardCompare(b.name) == .orderedAscending
             }
+        return PluginFamily.spreadingSuites(sorted, plugin: { plugins[$0.index] }, score: \.score)
             .prefix(max(limit, 1))
             .map { (Self.ref(for: $0.index), plugins[$0.index]) }
     }
@@ -171,6 +176,7 @@ nonisolated struct PluginCatalog: Sendable {
         if !plugin.categories.isEmpty { parts.append(plugin.categories.map(\.displayName).joined(separator: ", ")) }
         if !plugin.character.isEmpty { parts.append("character: " + plugin.characterSummary.lowercased()) }
         if !plugin.emulates.isEmpty { parts.append("models " + plugin.emulates.joined(separator: ", ")) }
+        if !plugin.goodFor.isEmpty { parts.append("good for: " + plugin.goodFor.joined(separator: ", ")) }
         // The user's own Library tags say what they use a plugin for, so they are worth the tokens.
         if !plugin.userTags.isEmpty { parts.append("tags: " + plugin.userTags.joined(separator: ", ")) }
         return parts.joined(separator: "; ")

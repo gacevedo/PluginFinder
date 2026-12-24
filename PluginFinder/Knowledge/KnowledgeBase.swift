@@ -11,10 +11,12 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         var match: [NamePhrase]
         var categories: [PluginCategory]
         var character: [PluginCharacter]
+        /// Jobs and effects it is known for ("chorus"), in the words of a question. Ask ranks by them.
+        var goodFor: [String]
         /// False for brands and consoles ("SSL", "Marshall"), which describe but aren't one unit.
         var isUnit: Bool
 
-        enum CodingKeys: String, CodingKey { case name, match, categories, character, isUnit = "unit" }
+        enum CodingKeys: String, CodingKey { case name, match, categories, character, goodFor, isUnit = "unit" }
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -22,6 +24,7 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
             match = try c.decode([String].self, forKey: .match).map(NamePhrase.init)
             categories = try c.decodeIfPresent([PluginCategory].self, forKey: .categories) ?? []
             character = try c.decodeIfPresent([PluginCharacter].self, forKey: .character) ?? []
+            goodFor = try c.decodeIfPresent([String].self, forKey: .goodFor) ?? []
             isUnit = try c.decodeIfPresent(Bool.self, forKey: .isUnit) ?? true
         }
     }
@@ -36,8 +39,10 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         var categories: [PluginCategory]
         var character: [PluginCharacter]
         var emulates: [String]
+        /// See Hardware.goodFor; a plugin also gets the words of the hardware it emulates.
+        var goodFor: [String]
 
-        enum CodingKeys: String, CodingKey { case vendor, names, categories, character, emulates }
+        enum CodingKeys: String, CodingKey { case vendor, names, categories, character, emulates, goodFor }
 
         init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -46,6 +51,7 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
             categories = try c.decodeIfPresent([PluginCategory].self, forKey: .categories) ?? []
             character = try c.decodeIfPresent([PluginCharacter].self, forKey: .character) ?? []
             emulates = try c.decodeIfPresent([String].self, forKey: .emulates) ?? []
+            goodFor = try c.decodeIfPresent([String].self, forKey: .goodFor) ?? []
         }
 
         func matchesVendor(_ vendor: String?) -> Bool {

@@ -34,7 +34,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   the user's Library edits are a separate JSON file (`Edits.json`), never rebuilt by a scan
 - `Knowledge/`: `KnowledgeBase.json` (emulated hardware matched by name words, known plugins by
   vendor + name, problems such as "muddy" that Ask maps to a category and a preferred character) and `PluginClassifier` (knowledge base > hardware + name keywords > AU/VST3 tags >
-  weak hints > preset-name agreement; user edits replace the result). Add facts to the JSON before adding code rules.
+  weak hints > preset-name agreement; user edits replace the result).
+  `goodFor` lists the jobs a plugin or hardware is known for ("chorus", "low end") and ranks it first when Ask is asked for them. Add facts to the JSON before adding code rules.
 - `Search/`: type-ahead ranking and the category + character filter
 - `Ask/`: plain-language Ask and its keyword fallback. Code picks the candidates from the
   question's keywords (category, problem words, named hardware/plugin/vendor, character); the

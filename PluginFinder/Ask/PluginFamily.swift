@@ -36,6 +36,39 @@ nonisolated enum PluginFamily {
         NameWords.words(name).filter(variantWords.contains).count
     }
 
+    /// The suite a module belongs to: "Ozone 12 Imager" and "Ozone 12 Clarity" -> Ozone.
+    /// nil for plugins that aren't named like a module (product, version, module).
+    static func suite(_ plugin: Plugin) -> String? {
+        let parts = plugin.name.split(separator: " ")
+        guard parts.count >= 3, parts[1].count <= 2, parts[1].allSatisfy(\.isNumber) else { return nil }
+        return "\(plugin.vendor?.matchKey ?? "")|\(parts[0].lowercased())"
+    }
+
+    /// How many modules of a suite come before other plugins that fit equally well.
+    static let modulesPerSuite = 2
+
+    /// Among items with the same score, moves a suite's third and later modules behind the others.
+    /// A module that fits better than the rest stays put: four RX denoisers can all answer "remove noise".
+    static func spreadingSuites<Item>(_ sorted: [Item], plugin: (Item) -> Plugin, score: (Item) -> Int) -> [Item] {
+        var counts: [String: Int] = [:]
+        var result: [Item] = []
+        var start = sorted.startIndex
+        while start < sorted.endIndex {
+            let end = sorted[start...].firstIndex { score($0) != score(sorted[start]) } ?? sorted.endIndex
+            var later: [Item] = []
+            for item in sorted[start..<end] {
+                if let suite = suite(plugin(item)) {
+                    counts[suite, default: 0] += 1
+                    if counts[suite]! > modulesPerSuite { later.append(item); continue }
+                }
+                result.append(item)
+            }
+            result += later
+            start = end
+        }
+        return result
+    }
+
     /// Keeps one item per family: the highest scored, then the plainest name, then the shortest.
     /// Items keep their order otherwise.
     static func collapse<Item>(_ items: [Item], plugin: (Item) -> Plugin, score: (Item) -> Int) -> [Item] {

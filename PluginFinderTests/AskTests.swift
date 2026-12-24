@@ -283,6 +283,43 @@ struct AskTests {
         #expect(catalog.candidates(for: AskFallback.interpret("vintage eq for a muddy vocal"), limit: 10).map(\.plugin.name) == ["Pultec EQP-1A"])
     }
 
+    @Test func pluginsKnownForTheJobComeFirst() {
+        var chorus = plugin("Brigade Chorus", "Universal Audio", [.modulation, .stereo])
+        chorus.goodFor = ["chorus"]
+        var focus = plugin("Low Focus", "Acme", [.eq])
+        focus.goodFor = ["low end"]
+        let catalog = PluginCatalog(plugins: [plugin("ADA Flanger", "Universal Audio", [.modulation]), chorus,
+                                              plugin("Alpha EQ", "Acme", [.eq], [.dynamic]), focus])
+        func first(_ question: String) -> String? {
+            catalog.candidates(for: AskFallback.interpret(question), limit: 5).first?.plugin.name
+        }
+        #expect(first("wide chorus for guitar") == "Brigade Chorus")
+        #expect(first("tighten the low end") == "Low Focus")
+        #expect(!AskFallback.interpret("end on a low note").asksFor(focus))
+    }
+
+    @Test func readsHarmoniesPunchAndLowEnd() {
+        #expect(AskFallback.interpret("vocal harmonies").category == .pitch)
+        #expect(AskFallback.interpret("tighten the low end").category == .eq)
+        #expect(AskFallback.interpret("restore punch to an over-compressed mix").category == .transient)
+        #expect(AskFallback.interpret("punchy compressor").category == .compressor)
+        // A character on its own still isn't a problem.
+        #expect(AskFallback.interpret("something punchy").category == nil)
+        #expect(!AskFallback.interpret("widen the mix").words.contains("mix"))
+    }
+
+    @Test func suiteModulesDoNotCrowdOutEquallyGoodPlugins() {
+        let all = ["Ozone 12 A", "Ozone 12 B", "Ozone 12 C", "Ozone 12 D"].map { plugin($0, "iZotope", [.eq]) }
+            + [plugin("Pro-Q 4", "FabFilter", [.eq]), plugin("soothe3", "oeksound", [.eq])]
+        let spread = PluginFamily.spreadingSuites(all, plugin: { $0 }, score: { _ in 1 }).map(\.name)
+        #expect(spread == ["Ozone 12 A", "Ozone 12 B", "Pro-Q 4", "soothe3", "Ozone 12 C", "Ozone 12 D"])
+        // Better-scoring modules keep their place.
+        let ranked = PluginFamily.spreadingSuites(all, plugin: { $0 }, score: { $0.vendor == "iZotope" ? 2 : 1 }).map(\.name)
+        #expect(ranked == all.map(\.name))
+        #expect(PluginFamily.suite(plugin("Pro-Q 4", "FabFilter", [.eq])) == nil)
+        #expect(PluginFamily.suite(plugin("UAD Neve 1073", "Universal Audio", [.eq])) == nil)
+    }
+
     @Test func promptNamesTheProblemPreference() {
         let plan = AskEngine.plan(for: "glue the mix bus", catalog: catalog)
         #expect(plan.directPrompt?.contains("Compressor plugins; for this problem, prefer vca, console, punchy") == true)

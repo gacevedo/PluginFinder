@@ -42,6 +42,8 @@ nonisolated struct Plugin: Identifiable, Codable, Hashable, Sendable {
     var character: [PluginCharacter] = []
     /// Hardware this plugin models, e.g. "Teletronix LA-2A".
     var emulates: [String] = []
+    /// Jobs it is known for, in a question's words: "resonance", "low end", "chorus".
+    var goodFor: [String] = []
     /// Free-form tags the user added in the Library.
     var userTags: [String] = []
 

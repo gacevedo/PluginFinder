@@ -19,6 +19,7 @@ nonisolated struct PluginProfile: Hashable, Sendable {
     var categories: [PluginCategory] = []
     var character: [PluginCharacter] = []
     var emulates: [String] = []
+    var goodFor: [String] = []
     /// Where the categories came from.
     var source = CategorySource.nothing
     /// Whether the knowledge base has an entry for this exact plugin.
@@ -42,6 +43,7 @@ nonisolated enum PluginClassifier {
         result.categories = edits?.categories ?? profile.categories
         result.character = edits?.character ?? profile.character
         result.emulates = profile.emulates
+        result.goodFor = profile.goodFor
         result.userTags = edits?.tags ?? []
         return result
     }
@@ -90,6 +92,10 @@ nonisolated enum PluginClassifier {
         // An entry is a fact about this plugin, so the reported kind doesn't overrule it:
         // RX Monitor registers as an instrument but is a utility.
         let fitted = source == .knowledgeBase ? categories.items : fitKind(categories.items, plugin.kind)
+        var goodFor = Ordered<String>()
+        goodFor.add(entry?.goodFor ?? [])
+        goodFor.add(knowledge.hardware.filter { emulates.items.contains($0.name) }.flatMap(\.goodFor))
+
         // Fitting the kind can drop every category found, or fall back to "Instrument".
         if fitted.isEmpty {
             source = .nothing
@@ -102,6 +108,7 @@ nonisolated enum PluginClassifier {
             categories: fitted,
             character: character.items,
             emulates: emulates.items,
+            goodFor: goodFor.items,
             source: source,
             hasEntry: entry != nil
         )
