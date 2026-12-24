@@ -2,9 +2,12 @@ import Foundation
 
 /// One answer to a question, resolved to an installed plugin. The card shows the plugin's own
 /// facts (vendor, categories, character); the model's reasons were dropped because they mostly
-/// repeated those facts and sometimes got them wrong. Revisit with the cloud model (M4).
+/// repeated those facts and sometimes got them wrong. AskReason writes them from known facts instead.
 nonisolated struct AskSuggestion: Identifiable, Hashable, Sendable {
     var plugin: Plugin
+    /// What to aim for ("4:1, slow attack, 2-3 dB of gain reduction"), from Claude only: the on-device
+    /// model's were mostly wrong. No control names: Claude got those wrong too often.
+    var settings: String?
 
     var id: Plugin.ID { plugin.id }
 }

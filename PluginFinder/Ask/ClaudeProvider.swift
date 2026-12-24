@@ -100,6 +100,13 @@ nonisolated enum ClaudeAPI {
         Pick up to five plugins from the list that best fit the request, best fit first, using their exact ref (such as p12).
         Judge fit from what each plugin is: its category, character, modeled hardware and the producer's own tags.
         Prefer a few plugins that clearly fit over a full list. If none fits, return an empty list.
+
+        Then give each plugin you picked a target for this request: the result to aim for, in one line of at most
+        100 characters, such as "4:1, slow attack, fast release, 2-3 dB of gain reduction" or "cut 2-4 dB around
+        250-400 Hz, only when it builds up". Use frequencies, amounts, ratios and times, and only what this kind
+        of plugin can do. Never name the plugin's knobs, switches, modes, positions, tape types or models: their
+        names differ between versions and are often wrong. Leave the plugin out of settings if you have nothing
+        specific. The producer sets the final values by ear, so don't add that advice.
         """
 
     /// The answer's shape, enforced by structured outputs.
@@ -111,8 +118,20 @@ nonisolated enum ClaudeAPI {
                 "items": ["type": "string"],
                 "description": "Refs of the plugins that fit the request, exactly as listed, best fit first",
             ],
+            "settings": [
+                "type": "array",
+                "items": [
+                    "type": "object",
+                    "properties": [
+                        "ref": ["type": "string", "description": "One of the refs above"],
+                        "start": ["type": "string", "description": "What to aim for with this request, in one short line, without control names"],
+                    ],
+                    "required": ["ref", "start"],
+                    "additionalProperties": false,
+                ],
+            ],
         ],
-        "required": ["refs"],
+        "required": ["refs", "settings"],
         "additionalProperties": false,
     ] }
 
@@ -143,7 +162,9 @@ nonisolated enum ClaudeAPI {
         var request = URLRequest(url: messagesURL, timeoutInterval: 60)
         request.httpMethod = "POST"
         for (field, value) in headers(key: key, model: model) { request.setValue(value, forHTTPHeaderField: field) }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body(prompt: prompt, model: model))
+        // The model writes the answer in the schema's order: sorted, "refs" come before "settings",
+        // so the plugins show at once and their settings follow.
+        request.httpBody = try JSONSerialization.data(withJSONObject: body(prompt: prompt, model: model), options: .sortedKeys)
         return request
     }
 
@@ -233,7 +254,21 @@ nonisolated enum ClaudeAPI {
            let refs = object["refs"] as? [String] {
             return refs
         }
-        return text.matches(of: #/"(p\d+)"/#).map { String($0.output.1) }
+        let refs = text.firstRange(of: #/"settings"/#).map { text[..<$0.lowerBound] } ?? text[...]
+        return refs.matches(of: #/"(p\d+)"/#).map { String($0.output.1) }
+    }
+
+    /// The targets written so far, by ref; one counts once its object is complete.
+    static func settings(inPartialAnswer text: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for match in text.matches(of: #/\{\s*"ref"\s*:\s*"p\d+"\s*,\s*"start"\s*:\s*"(?:[^"\\]|\\.)*"\s*\}/#) {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(match.output.utf8)) as? [String: String],
+                  let ref = object["ref"],
+                  let start = object["start"]?.split(whereSeparator: \.isNewline).joined(separator: " ").nilIfBlank
+            else { continue }
+            result[ref] = result[ref] ?? start
+        }
+        return result
     }
 }
 
@@ -266,7 +301,12 @@ nonisolated struct ClaudeProvider: AskProvider {
                         switch ClaudeAPI.event(fromLine: line) {
                         case .text(let delta):
                             text += delta
-                            let resolved = AskResolver.resolve(ClaudeAPI.refs(inPartialAnswer: text), in: catalog, constraints: constraints)
+                            var resolved = AskResolver.resolve(ClaudeAPI.refs(inPartialAnswer: text), in: catalog, constraints: constraints)
+                            for (ref, start) in ClaudeAPI.settings(inPartialAnswer: text) {
+                                guard let id = catalog.plugin(ref: ref)?.id,
+                                      let index = resolved.firstIndex(where: { $0.id == id }) else { continue }
+                                resolved[index].settings = start
+                            }
                             if resolved != picks {
                                 picks = resolved
                                 continuation.yield(picks)

@@ -32,7 +32,7 @@ nonisolated enum AskAvailability: Equatable, Sendable {
 ///
 /// Suggested starting settings and one-line reasons were tried and removed: the on-device model's
 /// settings were mostly wrong for the plugin type (a threshold for an EQ), and its reasons repeated
-/// the card or misstated facts. Revisit with the cloud model (M4).
+/// the card or misstated facts. Code now writes the reasons (AskReason) and only Claude suggests settings.
 ///
 /// The model's context is 4,096 tokens. A getPluginDetails tool (tags, presets) was tried and
 /// dropped: its schema and the extra rounds it caused ran questions out of room.
@@ -127,7 +127,7 @@ nonisolated enum AskEngine {
     /// The model's picks, led by the plugins known for the job (in the model's order where it picked
     /// them). Left to itself, the model answered "tame harsh resonances" without soothe.
     static func leading(_ picks: [AskSuggestion], known: [String], catalog: PluginCatalog) -> [AskSuggestion] {
-        let known = known.compactMap { catalog.plugin(ref: $0) }.map(AskSuggestion.init)
+        let known = known.compactMap { catalog.plugin(ref: $0) }.map { AskSuggestion(plugin: $0) }
         let picked = picks.filter(known.contains)
         return Array((picked + known.filter { !picked.contains($0) } + picks.filter { !known.contains($0) }).prefix(resultCount))
     }

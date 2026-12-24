@@ -60,6 +60,8 @@ final class AskModel {
 
     func reason(for plugin: Plugin) -> String? { AskReason.text(for: plugin, reading: reading) }
 
+    func settings(for plugin: Plugin) -> String? { suggestions.first { $0.id == plugin.id }?.settings }
+
     func ask(_ question: String, plugins: [Plugin]) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }

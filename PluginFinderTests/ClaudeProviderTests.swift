@@ -116,6 +116,30 @@ struct ClaudeProviderTests {
         #expect(ClaudeAPI.refs(inPartialAnswer: "") == [])
     }
 
+    @Test func readsSettingsAsTheyComplete() {
+        let partial = #"{"refs":["p2","p1"],"settings":[{"ref":"p2","start":"Peak reduction for 3 dB, \"Compress\" mode"},{"ref":"p1","start":"4:1 ra"#
+        #expect(ClaudeAPI.refs(inPartialAnswer: partial) == ["p2", "p1"])
+        #expect(ClaudeAPI.settings(inPartialAnswer: partial) == ["p2": "Peak reduction for 3 dB, \"Compress\" mode"])
+        // A ref only in settings isn't a pick.
+        #expect(ClaudeAPI.refs(inPartialAnswer: #"{"refs":["p2"],"settings":[{"ref":"p3","#) == ["p2"])
+        #expect(ClaudeAPI.settings(inPartialAnswer: #"{"refs":["p2"],"settings":[]}"#).isEmpty)
+    }
+
+    @Test func asksForRefsBeforeSettings() throws {
+        let request = try ClaudeAPI.request(prompt: "x", model: .opus, key: "k")
+        let body = String(decoding: try #require(request.httpBody), as: UTF8.self)
+        let refs = try #require(body.range(of: #""refs":{"#)), settings = try #require(body.range(of: #""settings":{"#))
+        #expect(refs.lowerBound < settings.lowerBound)
+    }
+
+    @Test func attachesSettingsToTheirPlugin() async throws {
+        let provider = ClaudeProvider(key: "settings", model: .opus, session: stubSession)
+        var last: [AskSuggestion] = []
+        for try await suggestions in provider.answer("compressor for vocals", catalog: catalog) { last = suggestions }
+        #expect(last.map(\.plugin.name) == ["CLA-2A", "Pro-C 2"])
+        #expect(last.map(\.settings) == ["3 dB of gain reduction", nil]) // the filled-in plugin has none
+    }
+
     @Test func mapsHTTPErrors() {
         let body = Data(#"{"type":"error","error":{"type":"rate_limit_error","message":"Slow down"}}"#.utf8)
         #expect(ClaudeError.from(status: 401, body: Data()) == .unauthorized)
@@ -170,7 +194,7 @@ nonisolated final class ClaudeStub: URLProtocol {
 
     override func startLoading() {
         let key = request.value(forHTTPHeaderField: "x-api-key") ?? ""
-        let streams = ["good": Self.stream, "empty": Self.emptyStream, "refuse": Self.refusalStream]
+        let streams = ["good": Self.stream, "empty": Self.emptyStream, "refuse": Self.refusalStream, "settings": Self.settingsStream]
         let good = streams[key] != nil
         let body = good ? streams[key]! : #"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#
         let response = HTTPURLResponse(url: request.url!, statusCode: good ? 200 : 401, httpVersion: "HTTP/1.1",
@@ -197,6 +221,13 @@ nonisolated final class ClaudeStub: URLProtocol {
 
     private static let emptyStream = [
         #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"refs\":[]}"}}"#,
+        #"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#,
+        "",
+    ].joined(separator: "\n")
+
+    private static let settingsStream = [
+        #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"{\"refs\":[\"p2\"],\"settings\":[{\"ref\":\"p2\","}}"#,
+        #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\"start\":\"3 dB of gain reduction\"},{\"ref\":\"p3\",\"start\":\"Drive 4\"}]}"}}"#,
         #"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#,
         "",
     ].joined(separator: "\n")

@@ -20,6 +20,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   Both regenerate the project first. Underlying test command: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
 - `make coverage` scans this machine and writes `build/coverage.md`: every plugin, where its category
   came from, and which have no knowledge-base entry (Debug builds only).
+- `make claude-report` asks Claude a few fixed questions with the key saved in the Keychain and writes
+  `build/claude-report.md` with its picks and starting settings. Every run is billed: ask first.
 - `make ask-report` asks the on-device model a fixed set of questions about this machine's plugins and
   writes `build/ask-report.md`. Compare it before and after changing the knowledge base or prompts.
 - Swift 6 with MainActor default isolation. Mark pure model/scanning/search types `nonisolated`
@@ -52,6 +54,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   lists vendors never suggested, `unnamedVendor` is who sells the entries without a vendor.
   `AskReason` writes the line under each result from the facts that ranked it; no line when it would
   only repeat the card.
+  Settings ("Aim for: …") are targets without control names, which Claude got wrong. They come only from Claude, in the same answer after the refs (`ClaudeAPI.answerSchema`); the request
+  body is written with sorted keys to keep that order, so plugins show before their settings.
 - `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)

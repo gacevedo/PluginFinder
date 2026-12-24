@@ -233,6 +233,8 @@ struct PluginRow: View {
     let isSelected: Bool
     /// Why it answers the question, in Ask mode.
     var reason: String?
+    /// What to aim for with it, when Claude answered.
+    var settings: String?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -253,6 +255,13 @@ struct PluginRow: View {
                         .foregroundStyle(isSelected ? .white : .primary.opacity(0.85))
                         .lineLimit(1)
                         .help(reason)
+                }
+                if let settings {
+                    Label("Aim for: \(settings)", systemImage: "dial.medium")
+                        .font(.caption)
+                        .foregroundStyle(isSelected ? .white : .primary.opacity(0.85))
+                        .lineLimit(2)
+                        .help("Suggested by Claude. Adjust by ear.")
                 }
             }
             Spacer(minLength: 8)
