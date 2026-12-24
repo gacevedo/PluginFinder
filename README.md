@@ -16,9 +16,14 @@ shortcut in Settings.
 
 | Key | Action |
 | --- | --- |
-| **↩** | Copy the plugin name, ready to paste into your DAW's plugin search (in Ask, sends a new question first) |
+| **↩** | Over REAPER: insert the plugin on the selected tracks. Elsewhere: copy its name, ready to paste into your DAW's plugin search. (In Ask, sends a new question first) |
+| **⇧↩** | Over REAPER, when Ask answers with a chain: insert all its plugins in order |
+| **⌥↩** | Copy the plugin name |
 | **⌘↩** | Show the plugin in Finder |
 | **esc** | Stop a running answer, or close the panel |
+
+Inserting works with REAPER as it is, with nothing to set up. It uses the VST3 version when there is
+one, then the Audio Unit, then CLAP, and undoes in one step.
 
 ### Ask
 
@@ -60,8 +65,7 @@ plugin list is sent instead. Chains are built on your Mac and send nothing.
 
 ## Status
 
-Early development, with no packaged release yet: build it from source. Next up is inserting plugins
-directly on the selected DAW track, starting with REAPER. See [PLAN.md](PLAN.md) for the roadmap.
+Early development, with no packaged release yet: build it from source. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Requirements
 

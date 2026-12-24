@@ -91,7 +91,7 @@ nonisolated enum PluginMerger {
 
         var seenLocations = Set<PluginLocation>()
         let locations = items
-            .map { PluginLocation(format: $0.format, path: $0.url?.path) }
+            .map { PluginLocation(format: $0.format, path: $0.url?.path, hostName: $0.hostName) }
             .filter { seenLocations.insert($0).inserted }
 
         return Plugin(

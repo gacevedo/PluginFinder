@@ -19,7 +19,8 @@ nonisolated struct AudioUnitScanner: Sendable {
                 format: .au,
                 url: Self.bundleURL(of: component),
                 tags: component.allTagNames,
-                kind: kind
+                kind: kind,
+                hostName: "\(component.manufacturerName): \(component.name)"
             )
         }
     }
