@@ -5,6 +5,50 @@
   },
   "unnamedVendor": "Plugin Alliance",
   "notSold": ["Apple", "Avid", "Splice"],
+  "recipes": [
+    { "title": "Vocal chain", "words": ["vocal", "vocals", "voice", "singer"], "steps": [
+      { "category": "eq", "purpose": "Cut rumble and mud", "prefer": ["clean", "dynamic"], "job": "muddy" },
+      { "category": "compressor", "purpose": "Even out the level", "prefer": ["opto", "smooth"], "job": "level", "takesCharacter": true },
+      { "category": "deEsser", "purpose": "Tame sibilance", "prefer": ["clean"] },
+      { "category": "saturation", "purpose": "Add warmth", "prefer": ["tape", "tube", "warm"], "takesCharacter": true },
+      { "category": "reverb", "purpose": "Add space", "prefer": ["plate"], "takesCharacter": true }
+    ] },
+    { "title": "Dialogue chain", "words": ["dialogue", "dialog", "podcast", "speech", "voiceover"], "steps": [
+      { "category": "restoration", "purpose": "Remove background noise", "prefer": ["clean"], "job": "noise" },
+      { "category": "eq", "purpose": "Cut rumble and mud", "prefer": ["clean", "dynamic"], "job": "muddy" },
+      { "category": "compressor", "purpose": "Even out the level", "prefer": ["opto", "smooth"], "job": "level", "takesCharacter": true },
+      { "category": "deEsser", "purpose": "Tame sibilance", "prefer": ["clean"] },
+      { "category": "limiter", "purpose": "Set the final level", "prefer": ["clean"] }
+    ] },
+    { "title": "Drum bus chain", "words": ["drum", "drums", "kit", "snare", "kick"], "steps": [
+      { "category": "eq", "purpose": "Clean up the low mids", "prefer": ["clean"], "job": "muddy" },
+      { "category": "transient", "purpose": "Shape the attack", "job": "punch" },
+      { "category": "compressor", "purpose": "Glue the kit together", "prefer": ["vca", "punchy"], "job": "glue", "takesCharacter": true },
+      { "category": "saturation", "purpose": "Add weight and grit", "prefer": ["tape", "analog"], "job": "drums", "takesCharacter": true }
+    ] },
+    { "title": "Acoustic guitar chain", "words": ["acoustic"], "steps": [
+      { "category": "eq", "purpose": "Cut boom and boxiness", "prefer": ["clean", "dynamic"], "job": "muddy" },
+      { "category": "compressor", "purpose": "Even out the level", "prefer": ["opto", "smooth"], "job": "level", "takesCharacter": true },
+      { "category": "reverb", "purpose": "Add space", "prefer": ["room", "plate"], "takesCharacter": true }
+    ] },
+    { "title": "Guitar chain", "words": ["guitar", "guitars"], "steps": [
+      { "category": "amp", "purpose": "Set the core tone", "takesCharacter": true },
+      { "category": "eq", "purpose": "Cut rumble and fizz", "prefer": ["clean", "dynamic"], "job": "muddy" },
+      { "category": "delay", "purpose": "Add depth", "prefer": ["tape", "analog"], "takesCharacter": true },
+      { "category": "reverb", "purpose": "Add space", "prefer": ["spring", "plate"], "takesCharacter": true }
+    ] },
+    { "title": "Bass chain", "words": ["bass"], "steps": [
+      { "category": "eq", "purpose": "Control the low end", "prefer": ["clean", "dynamic"], "job": "low end" },
+      { "category": "compressor", "purpose": "Even out the notes", "prefer": ["fet", "punchy"], "takesCharacter": true },
+      { "category": "saturation", "purpose": "Add harmonics for small speakers", "prefer": ["tube", "warm"], "takesCharacter": true }
+    ] },
+    { "title": "Master chain", "words": ["master", "mastering", "mix"], "steps": [
+      { "category": "eq", "purpose": "Balance the tone", "prefer": ["clean", "linearPhase"] },
+      { "category": "compressor", "purpose": "Glue the mix together", "prefer": ["vca", "console"], "job": "glue", "takesCharacter": true },
+      { "category": "saturation", "purpose": "Add warmth", "prefer": ["tape", "warm"], "job": "mastering", "takesCharacter": true },
+      { "category": "limiter", "purpose": "Raise the level", "prefer": ["clean", "modern"] }
+    ] }
+  ],
   "hardware": [
     { "name": "dbx 165A", "match": ["dbx 165"], "categories": ["compressor"], "character": ["vca", "analog", "punchy"] },
     { "name": "Gates STA-Level", "match": ["Sta-Level"], "categories": ["compressor"], "character": ["variMu", "tube", "vintage", "analog", "smooth"] },
@@ -50,8 +94,8 @@
     { "name": "Summit Audio TLA-100A", "match": ["TLA-100"], "categories": ["compressor"], "character": ["tube", "analog", "smooth"] },
     { "name": "Chandler Limited Zener Limiter", "match": ["Zener"], "categories": ["compressor"], "character": ["analog", "colored"] },
     { "name": "Valley People Dyna-mite", "match": ["Dyna-mite"], "categories": ["gate", "compressor"], "character": ["vintage", "analog"] },
-    { "name": "Studer A800", "match": ["Studer", "A800"], "categories": ["saturation"], "character": ["tape", "vintage", "analog", "warm"] },
-    { "name": "Ampex ATR-102", "match": ["ATR-102"], "categories": ["saturation"], "character": ["tape", "analog", "warm"] },
+    { "name": "Studer A800", "match": ["Studer", "A800"], "categories": ["saturation"], "character": ["tape", "vintage", "analog", "warm"], "goodFor": ["drums"] },
+    { "name": "Ampex ATR-102", "match": ["ATR-102"], "categories": ["saturation"], "character": ["tape", "analog", "warm"], "goodFor": ["mastering"] },
     { "name": "Roland RE-201 Space Echo", "match": ["RE-201", "Space Echo", "Galaxy Tape Echo"], "categories": ["delay"], "character": ["tape", "vintage", "analog"] },
     { "name": "Maestro Echoplex", "match": ["Echoplex", "EP-34"], "categories": ["delay"], "character": ["tape", "vintage", "analog"] },
     { "name": "Cooper Time Cube", "match": ["Time Cube"], "categories": ["delay"], "character": ["vintage", "analog"] },
@@ -161,7 +205,8 @@
     { "vendor": "iZotope", "names": ["Nectar Moments"], "categories": ["delay", "pitch"], "character": ["creative"], "goodFor": ["harmony", "harmonies"] },
     { "vendor": "iZotope", "names": ["Neutron Visual Mixer"], "categories": ["utility", "stereo"] },
     { "vendor": "iZotope", "names": ["Neutron Phase", "Ozone Master Rebalance", "RX Music Rebalance", "RX Connect", "RX Monitor"], "categories": ["utility"] },
-    { "vendor": "iZotope", "names": ["Nectar Breath Control", "RX Breath Control", "RX De-bleed", "RX De-click", "RX Mouth De-click", "RX De-clip", "RX De-crackle", "RX De-hum", "RX De-plosive", "RX De-reverb", "RX Dialogue Isolate", "RX Guitar De-noise", "RX Spectral De-noise", "RX Voice De-noise", "RX Repair Assistant", "RX Spectral Editor", "Photon ARA"], "categories": ["restoration"], "character": ["clean"] },
+    { "vendor": "iZotope", "names": ["RX Dialogue Isolate", "RX Spectral De-noise", "RX Voice De-noise"], "categories": ["restoration"], "character": ["clean"], "goodFor": ["noise"] },
+    { "vendor": "iZotope", "names": ["Nectar Breath Control", "RX Breath Control", "RX De-bleed", "RX De-click", "RX Mouth De-click", "RX De-clip", "RX De-crackle", "RX De-hum", "RX De-plosive", "RX De-reverb", "RX Guitar De-noise", "RX Repair Assistant", "RX Spectral Editor", "Photon ARA"], "categories": ["restoration"], "character": ["clean"] },
     { "vendor": "iZotope", "names": ["Tonal Balance Control"], "categories": ["analyzer"] },
     { "vendor": "iZotope", "names": ["Relay"], "categories": ["utility"] },
     { "vendor": "Celemony", "names": ["Melodyne"], "categories": ["pitch"], "popular": true },
@@ -188,7 +233,8 @@
     { "vendor": "Universal Audio", "names": ["Precision Limiter", "Precision Maximizer", "Oxford Limiter"], "categories": ["limiter"], "character": ["clean", "digital"] },
     { "vendor": "Universal Audio", "names": ["C-Suite C-Max"], "categories": ["limiter"], "character": ["clean", "modern"] },
     { "vendor": "Universal Audio", "names": ["Precision De-Esser", "Oxford SuprEsser DS", "Oxford SuprEsser"], "categories": ["deEsser"], "character": ["clean", "digital"] },
-    { "vendor": "Universal Audio", "names": ["C-Suite C-Vox", "C-Suite C-Axe"], "categories": ["restoration"], "character": ["clean", "modern"] },
+    { "vendor": "Universal Audio", "names": ["C-Suite C-Vox"], "categories": ["restoration"], "character": ["clean", "modern"], "goodFor": ["noise"] },
+    { "vendor": "Universal Audio", "names": ["C-Suite C-Axe"], "categories": ["restoration"], "character": ["clean", "modern"] },
     { "vendor": "Universal Audio", "names": ["A-Type Multiband Enhancer"], "categories": ["enhancer"], "character": ["multiband", "vintage", "analog", "bright"] },
     { "vendor": "Universal Audio", "names": ["Precision Enhancer Hz"], "categories": ["enhancer"], "character": ["warm"] },
     { "vendor": "Universal Audio", "names": ["Precision Enhancer kHz"], "categories": ["enhancer"], "character": ["bright"] },

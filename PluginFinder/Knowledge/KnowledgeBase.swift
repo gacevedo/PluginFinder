@@ -99,6 +99,36 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         }
     }
 
+    /// A chain for one source ("vocal"): what each step does and the kind of plugin that does it.
+    struct Recipe: Decodable, Sendable {
+        struct Step: Decodable, Sendable {
+            var category: PluginCategory
+            var purpose: String
+            var prefer: [PluginCharacter]
+            /// The job word plugins are known for (`goodFor`), such as "glue".
+            var job: String?
+            /// Whether the character asked for ("vintage") applies; not for corrective steps.
+            var takesCharacter: Bool
+
+            enum CodingKeys: String, CodingKey { case category, purpose, prefer, job, takesCharacter }
+
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                category = try c.decode(PluginCategory.self, forKey: .category)
+                purpose = try c.decode(String.self, forKey: .purpose)
+                prefer = try c.decodeIfPresent([PluginCharacter].self, forKey: .prefer) ?? []
+                job = try c.decodeIfPresent(String.self, forKey: .job)
+                takesCharacter = try c.decodeIfPresent(Bool.self, forKey: .takesCharacter) ?? false
+            }
+        }
+
+        var title: String
+        /// Sources that ask for it; the first recipe that matches wins.
+        var words: [String]
+        /// In signal order.
+        var steps: [Step]
+    }
+
     var hardware: [Hardware]
     var plugins: [Entry]
     var problems: [Problem]
@@ -109,6 +139,7 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     var unnamedVendor: String?
     /// Vendors never suggested when missing: their plugins come with a system, DAW or service.
     var notSold: [String] = []
+    var recipes: [Recipe] = []
 
     static let empty = KnowledgeBase(hardware: [], plugins: [])
 
@@ -118,7 +149,7 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         self.problems = problems
     }
 
-    enum CodingKeys: String, CodingKey { case hardware, plugins, problems, vendorAliases, unnamedVendor, notSold }
+    enum CodingKeys: String, CodingKey { case hardware, plugins, problems, vendorAliases, unnamedVendor, notSold, recipes }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -128,6 +159,7 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
         vendorAliases = try c.decodeIfPresent([String: [String]].self, forKey: .vendorAliases) ?? [:]
         unnamedVendor = try c.decodeIfPresent(String.self, forKey: .unnamedVendor)
         notSold = try c.decodeIfPresent([String].self, forKey: .notSold) ?? []
+        recipes = try c.decodeIfPresent([Recipe].self, forKey: .recipes) ?? []
     }
 
     static func load(from url: URL) throws -> KnowledgeBase {

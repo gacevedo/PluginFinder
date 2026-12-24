@@ -36,6 +36,8 @@ final class AskModel {
     /// What code read in that question, for the reasons under the results.
     private var reading = AskInterpretation()
     private(set) var suggestions: [AskSuggestion] = []
+    /// The answer when the question asks for a chain; replaces the suggestions.
+    private(set) var chain: AskChain?
     private(set) var fallbackResults: [Plugin] = []
     /// Fitting plugins the user doesn't have; shown below the results once the answer is complete.
     private var found: [Plugin] = []
@@ -60,11 +62,18 @@ final class AskModel {
 
     /// Plugins in result order, for keyboard selection.
     var plugins: [Plugin] {
+        if let chain { return chain.steps.map(\.plugin) }
         if case .fallback = phase { return fallbackResults + notInstalled }
         return suggestions.map(\.plugin) + notInstalled
     }
 
-    func reason(for plugin: Plugin) -> String? { AskReason.text(for: plugin, reading: reading) }
+    /// Why a plugin is listed: its step in a chain, or how it fits the question.
+    func reason(for plugin: Plugin) -> String? {
+        if let chain, let index = chain.steps.firstIndex(where: { $0.plugin.id == plugin.id }) {
+            return "\(index + 1). \(chain.steps[index].purpose)"
+        }
+        return AskReason.text(for: plugin, reading: reading)
+    }
 
     func settings(for plugin: Plugin) -> String? { suggestions.first { $0.id == plugin.id }?.settings }
 
@@ -79,6 +88,14 @@ final class AskModel {
         let catalog = PluginCatalog(plugins: plugins)
         let reading = AskFallback.interpret(question)
         self.reading = reading
+        chain = nil
+        found = []
+        if AskChain.isAsked(for: reading) {
+            // Built in code: instant, and nothing is sent anywhere.
+            chain = AskChain.build(for: reading, catalog: catalog, suggestsNotInstalled: AskSettings.suggestsNotInstalled)
+            phase = chain == nil ? .failed(AskChain.unclear) : .done
+            return
+        }
         found = AskSettings.suggestsNotInstalled ? NotInstalled.suggestions(for: reading, installed: plugins) : []
         guard catalog.recognizes(reading) else {
             // "Crystalline": nothing installed, but a product we know.
@@ -160,5 +177,6 @@ final class AskModel {
         suggestions = []
         fallbackResults = []
         found = []
+        chain = nil
     }
 }

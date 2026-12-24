@@ -11,7 +11,7 @@ struct AskResultsView: View {
         case .idle:
             message("Ask in plain language", "sparkles",
                     "Describe a problem or a goal, such as “compress vocal with vintage color” or “tame harsh cymbals”, then press ↩.")
-        case .failed(let reason) where reason == AskEngine.unclear:
+        case .failed(let reason) where reason == AskEngine.unclear || reason == AskChain.unclear:
             message("Not sure what you need", "questionmark.bubble", reason)
         case .failed(let reason) where ask.suggestions.isEmpty:
             message("No answer", "exclamationmark.triangle", reason)
@@ -57,10 +57,19 @@ struct AskResultsView: View {
     /// arrays while SwiftUI may still update the old rows, and indexing them then crashed.
     /// Installed plugins first, then the others under their own heading.
     private func list(_ items: [Plugin]) -> some View {
-        let firstMissing = items.first { !$0.isInstalled }?.id
+        // A chain keeps its order, so a missing step isn't set apart.
+        let firstMissing = ask.chain == nil ? items.first { !$0.isInstalled }?.id : nil
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 4) {
+                    if let chain = ask.chain {
+                        Text("\(chain.title), first to last")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 4)
+                    }
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if item.id == firstMissing {
                             Text(index == 0 ? "Nothing installed fits. You could look at:" : "You don't have these, but they fit too")

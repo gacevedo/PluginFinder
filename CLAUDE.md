@@ -57,6 +57,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   only repeat the card.
   Settings ("Aim for: …") are targets without control names, which Claude got wrong. They come only from Claude, in the same answer after the refs (`ClaudeAPI.answerSchema`); the request
   body is written with sorted keys to keep that order, so plugins show before their settings.
+  `AskChain` answers "vocal chain" questions: `recipes` in the JSON give the steps, code picks each step's
+  plugin (named gear first), and no model is asked.
 - `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
