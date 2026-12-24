@@ -2,14 +2,21 @@ import Foundation
 
 /// Merges per-format discoveries into one entry per plugin ("Pro-Q 3" in AU + VST3 + AAX).
 nonisolated enum PluginMerger {
+    /// Names that mean nothing without the vendor in front.
+    private static let genericNames: Set<String> = [
+        "player", "plugin", "instrument", "effect", "effects", "fx", "synth", "synthesizer", "sampler",
+    ]
+
     static func merge(_ items: [DiscoveredPlugin]) -> [Plugin] {
         // Group by plugin name with any vendor prefix removed ("FabFilter Pro-Q 3" == "Pro-Q 3").
         var groups: [String: [DiscoveredPlugin]] = [:]
         var order: [String] = []
         for item in namedAfterAudioUnits(items).sorted(by: { $0.format < $1.format }) {
             var item = item
-            item.name = stripVendorPrefix(item.name, vendor: item.vendor)
-            let key = item.name.matchKey
+            let stripped = stripVendorPrefix(item.name, vendor: item.vendor)
+            let key = stripped.matchKey
+            // Group "UVI Player" with "Player", but don't show a name that says nothing.
+            if !genericNames.contains(key) { item.name = stripped }
             guard !key.isEmpty else { continue }
             if groups[key] == nil { order.append(key) }
             groups[key, default: []].append(item)

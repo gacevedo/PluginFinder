@@ -85,7 +85,9 @@ nonisolated enum PluginClassifier {
         emulates.add(entry?.emulates ?? [])
         emulates.add(hardware.filter(\.isUnit).map(\.name))
 
-        let fitted = fitKind(categories.items, plugin.kind)
+        // An entry is a fact about this plugin, so the reported kind doesn't overrule it:
+        // RX Monitor registers as an instrument but is a utility.
+        let fitted = source == .knowledgeBase ? categories.items : fitKind(categories.items, plugin.kind)
         // Fitting the kind can drop every category found, or fall back to "Instrument".
         if fitted.isEmpty {
             source = .nothing

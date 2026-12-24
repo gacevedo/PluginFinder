@@ -66,6 +66,25 @@ struct PluginClassifierTests {
         #expect(PluginClassifier.classify(plugin("Pro-Q Something", vendor: "FabFilter"), knowledge: kb).categories.isEmpty)
     }
 
+    @Test func entryMatchesAroundAVersionInTheMiddle() throws {
+        let kb = try knowledge(#"""
+        { "hardware": [], "plugins": [
+          { "vendor": "iZotope", "names": ["Ozone"], "categories": ["channelStrip"] },
+          { "vendor": "iZotope", "names": ["Ozone Bass Control"], "categories": ["eq"] },
+          { "vendor": "iZotope", "names": ["RX Monitor"], "categories": ["utility"] }
+        ] }
+        """#)
+        func categories(_ name: String, kind: PluginKind = .effect) -> [PluginCategory] {
+            PluginClassifier.classify(plugin(name, vendor: "iZotope", kind: kind), knowledge: kb).categories
+        }
+        #expect(categories("Ozone 12") == [.channelStrip])
+        #expect(categories("Ozone 12 Bass Control") == [.eq])
+        #expect(categories("Ozone Bass Control") == [.eq])
+        #expect(categories("Ozone 12 Bass Something") == [])
+        // The entry overrules the kind the plugin reports.
+        #expect(categories("RX 12 Monitor", kind: .instrument) == [.utility])
+    }
+
     @Test func entryEmulatesAndLayoutSuffix() throws {
         let kb = try knowledge(fixture)
         let result = PluginClassifier.classify(plugin("CLA-2A (m)", vendor: "Waves"), knowledge: kb)
@@ -160,6 +179,47 @@ struct BundledKnowledgeBaseTests {
         #expect(kb.hardware.allSatisfy { !$0.match.isEmpty && $0.match.allSatisfy { !$0.words.isEmpty } })
     }
 
+    // Unknown categories and characters already fail decoding, in the test above.
+
+    @Test func hardwareNamesAreUniqueAndEmulatesNamesKnownHardware() {
+        let names = KnowledgeBase.bundled.hardware.map(\.name)
+        #expect(Set(names).count == names.count)
+        for entry in KnowledgeBase.bundled.plugins {
+            for unit in entry.emulates { #expect(names.contains(unit), "\(unit) is not in the hardware list") }
+        }
+    }
+
+    /// Catches duplicates, and entries hidden by an earlier one that matches the same name.
+    @Test func everyEntryIsReachable() {
+        let kb = KnowledgeBase.bundled
+        for entry in kb.plugins {
+            #expect(!entry.categories.isEmpty, "\(entry.names) has no categories")
+            #expect(Set(entry.names).count == entry.names.count, "\(entry.names) repeats a name")
+            for name in entry.names {
+                let found = kb.entry(name: name, vendor: entry.vendor)
+                #expect(found?.names == entry.names && found?.vendor == entry.vendor, "\(name) is taken by an earlier entry")
+            }
+        }
+    }
+
+    /// A one-word match applies to every vendor's plugins, so it can't be an ordinary plugin
+    /// word, a short number or a short abbreviation, except those checked by hand.
+    @Test func hardwareMatchesAreNotTooBroad() {
+        // Proper names, though keyword rules also cover the last three.
+        let checked: Set<String> = ["dfc", "ibp", "echoplex", "leslie", "vitalizer"]
+        for unit in KnowledgeBase.bundled.hardware {
+            for phrase in unit.match where phrase.words.count == 1 {
+                let word = phrase.words[0]
+                #expect(phrase.prefixWords.isEmpty, "\(unit.name): \(word)* matches any word starting with it")
+                #expect(checked.contains(word) || NameKeywords.match([word]) == NameKeywords.Match(), "\(unit.name): \(word) is a name keyword")
+                #expect(word.count >= 3, "\(unit.name): \(word) is too short")
+                if unit.isUnit, word.count == 3, !word.allSatisfy(\.isNumber) {
+                    #expect(checked.contains(word), "\(unit.name): \(word) is a short abbreviation")
+                }
+            }
+        }
+    }
+
     @Test func recognisesWellKnownPlugins() {
         let cases: [(name: String, vendor: String, category: PluginCategory, character: PluginCharacter)] = [
             ("UADx 1176 FET Compressor", "Universal Audio (UADx)", .compressor, .fet),
@@ -169,6 +229,9 @@ struct BundledKnowledgeBaseTests {
             ("UAD EMT 140", "Universal Audio", .reverb, .plate),
             ("Pro-L 2", "FabFilter", .limiter, .clean),
             ("soothe3", "oeksound", .eq, .dynamic),
+            ("Ozone 12 Vintage EQ", "iZotope", .eq, .passive),
+            ("Neutron 5 Sculptor", "iZotope", .eq, .dynamic),
+            ("Nectar 5 Serial Compressor", "iZotope", .compressor, .opto),
         ]
         for item in cases {
             let result = PluginClassifier.classify(plugin(item.name, vendor: item.vendor), knowledge: .bundled)

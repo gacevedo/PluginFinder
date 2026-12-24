@@ -27,7 +27,8 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     }
 
     /// A specific plugin. `names` match the plugin name, optionally followed by a version or
-    /// variant ("Pro-Q" matches "Pro-Q 4"); without names, the entry covers the whole vendor
+    /// variant ("Pro-Q" matches "Pro-Q 4") and with any version in the middle skipped
+    /// ("Ozone Imager" matches "Ozone 12 Imager"); without names, the entry covers the whole vendor
     /// and applies only when nothing more specific is known.
     struct Entry: Decodable, Sendable {
         var vendor: String?
@@ -129,11 +130,24 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
     func entry(name words: [String], vendor: String?) -> Entry? {
         plugins.first { entry in
             entry.matchesVendor(vendor) && entry.names.contains { known in
-                words.count >= known.count
-                    && Array(words.prefix(known.count)) == known
-                    && words.dropFirst(known.count).allSatisfy { $0.allSatisfy(\.isNumber) || Self.variantWords.contains($0) }
+                guard let rest = Self.remainder(of: words, after: known) else { return false }
+                return rest.allSatisfy { $0.allSatisfy(\.isNumber) || Self.variantWords.contains($0) }
             }
         }
+    }
+
+    /// The words left after `known`, skipping version numbers between its words;
+    /// nil when `words` doesn't start with it.
+    private static func remainder(of words: [String], after known: [String]) -> ArraySlice<String>? {
+        var rest = words[...]
+        for (index, word) in known.enumerated() {
+            if index > 0 {
+                while let next = rest.first, next != word, next.allSatisfy(\.isNumber) { rest = rest.dropFirst() }
+            }
+            guard rest.first == word else { return nil }
+            rest = rest.dropFirst()
+        }
+        return rest
     }
 
     /// The vendor-wide entry (one without names), if any.

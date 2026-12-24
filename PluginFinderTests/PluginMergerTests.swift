@@ -75,6 +75,15 @@ struct PluginMergerTests {
         #expect(plugins.map(\.name) == ["One", "Suite", "Two"])
     }
 
+    @Test func genericNamesKeepTheVendorButStillMerge() {
+        let plugins = PluginMerger.merge([
+            found("UVI Player", "UVI", .au),
+            found("Player", "UVI", .vst3),
+        ])
+        #expect(plugins.map(\.name) == ["UVI Player"])
+        #expect(plugins.first?.formats == [.au, .vst3])
+    }
+
     @Test func reliableMetadataBeatsTheAudioUnitName() {
         let plugins = PluginMerger.merge([
             found("Old Name", "Acme", .au, path: "/c/Thing.component"),
