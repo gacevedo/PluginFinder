@@ -349,6 +349,28 @@ struct AskTests {
         #expect(found == ["UA 1176AE", "LA-6176 Channel Strip"])
     }
 
+    @Test func showsOneOfAPluginsUADAndUADxVersions() {
+        let (uad, uadx) = ("Universal Audio", "Universal Audio (UADx)")
+        let catalog = PluginCatalog(plugins: [
+            plugin("UAD Studer A800", uad, [.saturation], [.tape], emulates: ["Studer A800"]),
+            plugin("UADx Studer A800 Tape Recorder", uadx, [.saturation], [.tape], emulates: ["Studer A800"]),
+            plugin("UAD Pure Plate", uad, [.reverb], [.plate]),
+            plugin("UADx Pure Plate Reverb", uadx, [.reverb], [.plate]),
+            plugin("UAD UA 1176 Rev A", uad, [.compressor], emulates: ["UREI 1176"]),
+            plugin("UAD UA 1176AE", uad, [.compressor], emulates: ["UREI 1176"]),
+            plugin("UAD UA 1176 Legacy", uad, [.compressor], emulates: ["UREI 1176"]),
+            plugin("UADx 1176 Rev A Compressor", uadx, [.compressor], emulates: ["UREI 1176"]),
+        ])
+        func candidates(_ question: String) -> [String] {
+            catalog.candidates(for: AskFallback.interpret(question), limit: 5).map(\.plugin.name)
+        }
+        #expect(candidates("tape saturation") == ["UADx Studer A800 Tape Recorder"])
+        #expect(candidates("plate reverb") == ["UADx Pure Plate Reverb"])
+        // Different 1176 revisions stay when the question names the hardware.
+        let named = catalog.namedMatches(for: AskFallback.interpret("1176"), limit: 5).map(\.plugin.name)
+        #expect(named == ["UAD UA 1176AE", "UADx 1176 Rev A Compressor", "UAD UA 1176 Legacy"])
+    }
+
     @Test func tremoloIsModulation() {
         #expect(AskFallback.interpret("add tremolo to a guitar").category == .modulation)
     }

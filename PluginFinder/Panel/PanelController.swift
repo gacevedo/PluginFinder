@@ -10,7 +10,9 @@ final class PanelState {
     var query = ""
     var filter = PluginFilter()
     var selection = 0
-    let ask = AskModel()
+    let ask: AskModel
+
+    init(ask: AskModel = AskModel()) { self.ask = ask }
 
     /// Typing starts the selection over. Emptying the field also clears the Ask answers (and stops
     /// a running one), so they never sit under a question that is gone. Edits that leave text keep

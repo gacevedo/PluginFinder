@@ -26,6 +26,7 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   writes `build/ask-report.md`. Compare it before and after changing the knowledge base or prompts.
 - Swift 6 with MainActor default isolation. Mark pure model/scanning/search types `nonisolated`
   and keep them free of UI so they can be tested and run off the main actor.
+- Tests never read the saved Claude key or reach Claude: pass `AskModel(lookUpKey:)` a stub.
 - Tests use Swift Testing. Scanners take their root folders as parameters so tests use fixture bundles.
 
 ## Layout

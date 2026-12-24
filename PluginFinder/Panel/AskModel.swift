@@ -49,6 +49,12 @@ final class AskModel {
     private(set) var backend = AskRoute.Backend.apple
 
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// Reads the Claude key. Tests pass their own, so they never use the saved key or reach Claude.
+    @ObservationIgnored private let lookUpKey: () -> APIKeyStore.Lookup
+
+    init(lookUpKey: @escaping () -> APIKeyStore.Lookup = { APIKeyStore.claude.lookup() }) {
+        self.lookUpKey = lookUpKey
+    }
 
     var isRunning: Bool { phase == .running }
 
@@ -83,7 +89,7 @@ final class AskModel {
         }
 
         let route = AskRoute.current
-        let lookup = route == .onDevice ? .missing : APIKeyStore.claude.lookup()
+        let lookup = route == .onDevice ? .missing : lookUpKey()
         if case .failed(let status) = lookup {
             // A key may be saved: say so rather than quietly answering on device or calling it missing.
             phase = .failed(ClaudeError.keychain(status).errorDescription ?? "")

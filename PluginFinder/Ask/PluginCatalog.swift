@@ -128,11 +128,13 @@ nonisolated struct PluginCatalog: Sendable {
             let score = words.filter { Self.names(plugins[index], $0) }.count
             return score > 0 ? (index, score, words.filter { Self.nameOrVendor(of: plugins[index], has: $0) }.count) : nil
         }
-        return scored
+        return PluginFamily.mergingPlatforms(scored, plugin: { plugins[$0.index] }, score: { 100 * $0.score + $0.byName })
             .sorted {
                 if $0.score != $1.score { return $0.score > $1.score }
                 // "1176": plugins called 1176 before a channel strip that contains one.
                 if $0.byName != $1.byName { return $0.byName > $1.byName }
+                let variants = (PluginFamily.variantCount(plugins[$0.index].name), PluginFamily.variantCount(plugins[$1.index].name))
+                if variants.0 != variants.1 { return variants.0 < variants.1 } // Legacy versions last
                 return plugins[$0.index].name.localizedStandardCompare(plugins[$1.index].name) == .orderedAscending
             }
             .prefix(max(limit, 1))

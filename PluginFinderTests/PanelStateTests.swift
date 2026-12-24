@@ -4,7 +4,7 @@ import Testing
 @MainActor
 struct PanelStateTests {
     @Test func emptyingTheFieldClearsAskResults() {
-        let state = PanelState()
+        let state = PanelState(ask: AskModel(lookUpKey: { .missing }))
         state.mode = .ask
         state.query = "compress vocal"
         // With no plugins the fallback or the model has nothing to show, but the question is recorded.
