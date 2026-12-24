@@ -124,13 +124,15 @@ nonisolated struct PluginCatalog: Sendable {
                 && !PluginCharacter.allCases.contains { $0.searchTerms.contains(word) }
         }
         guard !words.isEmpty else { return [] }
-        let scored: [(index: Int, score: Int)] = plugins.indices.compactMap { index in
+        let scored: [(index: Int, score: Int, byName: Int)] = plugins.indices.compactMap { index in
             let score = words.filter { Self.names(plugins[index], $0) }.count
-            return score > 0 ? (index, score) : nil
+            return score > 0 ? (index, score, words.filter { Self.nameOrVendor(of: plugins[index], has: $0) }.count) : nil
         }
         return scored
             .sorted {
                 if $0.score != $1.score { return $0.score > $1.score }
+                // "1176": plugins called 1176 before a channel strip that contains one.
+                if $0.byName != $1.byName { return $0.byName > $1.byName }
                 return plugins[$0.index].name.localizedStandardCompare(plugins[$1.index].name) == .orderedAscending
             }
             .prefix(max(limit, 1))
@@ -140,14 +142,22 @@ nonisolated struct PluginCatalog: Sendable {
     /// True when a question word names this plugin: a word of its name or vendor, or of the
     /// hardware it models ("1176", "la-2a" ~ "LA-2A").
     static func names(_ plugin: Plugin, _ word: String) -> Bool {
+        if nameOrVendor(of: plugin, has: word) { return true }
         let key = word.matchKey
-        let fold = { (text: String) in text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
-        if NameWords.words(plugin.name).contains(where: { fold($0).hasPrefix(word) }) { return true }
-        if key.count >= 3, plugin.name.matchKey.contains(key) { return true }
-        if let vendor = plugin.vendor, fold(vendor).hasPrefix(word) { return true }
         return plugin.emulates.contains { hardware in
             NameWords.words(hardware).contains { fold($0).hasPrefix(word) } || (key.count >= 3 && hardware.matchKey.contains(key))
         }
+    }
+
+    private static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+
+    private static func nameOrVendor(of plugin: Plugin, has word: String) -> Bool {
+        let key = word.matchKey
+        if NameWords.words(plugin.name).contains(where: { fold($0).hasPrefix(word) }) { return true }
+        if key.count >= 3, plugin.name.matchKey.contains(key) { return true }
+        return plugin.vendor.map { fold($0).hasPrefix(word) } ?? false
     }
 
     /// True when the question names a category or character, or some word of it matches a

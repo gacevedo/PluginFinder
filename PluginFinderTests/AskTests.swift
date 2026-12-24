@@ -340,6 +340,19 @@ struct AskTests {
         _ = try AskEngine.schema(refs: (1...12).map { "p\($0)" })
     }
 
+    @Test func aNameMatchComesBeforeEmulatedHardware() {
+        let catalog = PluginCatalog(plugins: [
+            plugin("LA-6176 Channel Strip", "Universal Audio", [.channelStrip], emulates: ["UREI 1176"]),
+            plugin("UA 1176AE", "Universal Audio", [.compressor], emulates: ["UREI 1176"]),
+        ])
+        let found = catalog.namedMatches(for: AskFallback.interpret("1176"), limit: 5).map(\.plugin.name)
+        #expect(found == ["UA 1176AE", "LA-6176 Channel Strip"])
+    }
+
+    @Test func tremoloIsModulation() {
+        #expect(AskFallback.interpret("add tremolo to a guitar").category == .modulation)
+    }
+
     @Test func promptNamesTheProblemPreference() {
         let plan = AskEngine.plan(for: "glue the mix bus", catalog: catalog)
         #expect(plan.directPrompt?.contains("Compressor plugins; for this problem, prefer vca, console, punchy") == true)
