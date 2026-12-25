@@ -83,6 +83,9 @@ make run    # build, quit any running copy and launch the app
 make test   # run the tests
 ```
 
+To ask from inside a DAW, build the plugin too: `make wrapper-install` (needs `brew install cmake`). It is an
+early version that shows answers but can't load plugins yet. See [Wrapper/README.md](Wrapper/README.md), also for its license.
+
 The Xcode project is generated from `project.yml`. To work in Xcode, run `make generate`, then open
 `PluginFinder.xcodeproj`.
 

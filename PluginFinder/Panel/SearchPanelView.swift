@@ -188,7 +188,7 @@ struct SearchPanelView: View {
 
     private var askStatus: String {
         guard state.ask.isRunning else { return "Ask" }
-        return state.ask.backend == .claude ? "Asking Claude…" : "Thinking on device…"
+        return state.ask.runningStatus
     }
 
     // MARK: - Actions

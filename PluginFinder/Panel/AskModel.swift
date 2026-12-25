@@ -59,6 +59,7 @@ final class AskModel {
     }
 
     var isRunning: Bool { phase == .running }
+    var runningStatus: String { backend == .claude ? "Asking Claude…" : "Thinking on device…" }
 
     /// Plugins in result order, for keyboard selection.
     var plugins: [Plugin] {

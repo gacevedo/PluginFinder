@@ -34,6 +34,13 @@ nonisolated struct AskInterpretation: Hashable, Sendable {
 /// Keyword reading of a question. Used when Apple Intelligence is unavailable, and as a hint
 /// in the prompt so the model starts from the right category.
 nonisolated enum AskFallback {
+    /// Shown above keyword matches, with why no model answered.
+    static func note(reason: String, reading: AskInterpretation) -> String {
+        reading.isEmpty
+            ? "\(reason) Showing keyword matches."
+            : "\(reason) Showing keyword matches: \(reading.summary)."
+    }
+
     /// Reads the category and character a question asks for.
     ///
     /// The category is the first effect named ("compress", "reverb"), else one implied by a

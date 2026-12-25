@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var panel = PanelController(store: store)
     lazy var hotKeys = HotKeyManager { [weak self] in self?.panel.toggle() }
     let launchAtLogin = LaunchAtLogin()
+    lazy var wrappers = WrapperServer(plugins: { [store] in store.plugins })
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // When hosting unit tests, skip scanning, the hot key and folder watching.
@@ -41,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         store.loadCache()
         hotKeys.start()
+        wrappers.start()
         store.startWatching()
         Task { await store.rescan() }
     }

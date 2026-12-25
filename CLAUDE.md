@@ -24,6 +24,10 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   `build/claude-report.md` with its picks and starting settings. Every run is billed: ask first.
 - `make ask-report` asks the on-device model a fixed set of questions about this machine's plugins and
   writes `build/ask-report.md`. Compare it before and after changing the knowledge base or prompts.
+- `make wrapper` builds the wrapper plugin (CMake, not in `project.yml`), `make wrapper-install` copies it to
+  `~/Library/Audio/Plug-Ins`, and `make wrapper-check Q="vocal chain"` asks the running app with the plugin's code and
+  draws its window to `build/wrapper/window.png` (without the native question field). A question that needs a model is billed when Claude is in use; open the
+  app with `--args -askRoute onDevice` to avoid that.
 - Swift 6 with MainActor default isolation. Mark pure model/scanning/search types `nonisolated`
   and keep them free of UI so they can be tested and run off the main actor.
 - Tests never read the saved Claude key or reach Claude: pass `AskModel(lookUpKey:)` a stub.
@@ -65,6 +69,13 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   waits for a reply file. Plugins are matched by the ident REAPER lists (`PluginLocation.hostName` or
   the bundle path), not by name; CLAP and Waves are the exceptions. Unit tests can't run the Lua: check
   changes against a separate REAPER started with `-newinst -cfgfile <scratch>/reaper.ini`.
+- `Wrapper/` (in the app): `WrapperServer` answers wrapper plugins over a Unix socket in Application Support, one
+  `AskModel` per connection, one JSON object per line (`WrapperMessage`). A breaking change to the messages needs a new
+  `WrapperProtocol.version` and the same change in the plugin. Scans leave the wrapper out by its name and vendor.
+- `Wrapper/` (top level): the JUCE plugin. `AppConnection` is its end of the socket, on its own thread and only once a
+  window opens, since hosts create plugins just to scan them. Text fields must be native (`QuestionField`): REAPER
+  takes the space bar from a JUCE `TextEditor`. JUCE is pinned and used under the AGPLv3: keep JUCE code
+  out of the app, which is Apache 2.0.
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
 - `Settings/`: Settings window (⌘,) with tabs; launch at login via SMAppService

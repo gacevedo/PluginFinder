@@ -20,7 +20,7 @@ struct AskResultsView: View {
             message("No answer", "exclamationmark.triangle", reason)
         case .fallback(let reason, let reading):
             VStack(spacing: 0) {
-                Label(fallbackNote(reason: reason, reading: reading), systemImage: "info.circle")
+                Label(AskFallback.note(reason: reason, reading: reading), systemImage: "info.circle")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,11 +111,5 @@ struct AskResultsView: View {
             Text(text)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func fallbackNote(reason: String, reading: AskInterpretation) -> String {
-        reading.isEmpty
-            ? "\(reason) Showing keyword matches."
-            : "\(reason) Showing keyword matches: \(reading.summary)."
     }
 }
