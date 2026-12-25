@@ -121,7 +121,7 @@ struct DelegateClass : public juce::ObjCClass<NSObject>
         {
             auto* owner = juce::getIvar<QuestionField*> (self, "owner");
             if (command == @selector (insertNewline:) && owner->onReturnKey != nullptr)
-                owner->onReturnKey();
+                owner->onReturnKey ((NSApp.currentEvent.modifierFlags & NSEventModifierFlagShift) != 0);
             else if (command == @selector (cancelOperation:) && owner->onEscapeKey != nullptr)
                 owner->onEscapeKey();
             else if ((command == @selector (moveUp:) || command == @selector (moveDown:)) && owner->onArrowKey != nullptr)

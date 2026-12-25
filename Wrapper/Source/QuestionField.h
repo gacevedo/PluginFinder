@@ -19,7 +19,8 @@ public:
         its editing shortcuts first. Takes REAPER's `plugin_register`; call before creating a field. */
     static void setReaperRegister (void* pluginRegister);
 
-    std::function<void()> onTextChange, onReturnKey, onEscapeKey;
+    std::function<void()> onTextChange, onEscapeKey;
+    std::function<void (bool shift)> onReturnKey;
     /** The up (-1) and down (1) arrows. */
     std::function<void (int)> onArrowKey;
 

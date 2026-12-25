@@ -1,10 +1,15 @@
 # PluginFinder wrapper plugin
 
 An AU/VST3 effect that asks the running PluginFinder app a question from inside any DAW and shows
-the answer. Double-click a result to load that AU or VST3 effect in the same slot; it is saved with the project.
+the answer. Double-click a result to load that AU or VST3 effect in the same slot, or press **Load chain** (⇧↩) to load
+all the steps of a chain. What you load is saved with the project.
 It never scans plugins or runs a model itself.
 
-A project that uses it needs both this plugin and the loaded one to sound the same.
+A project that uses it needs both this plugin and the loaded ones to sound the same.
+
+In a chain, the menu above the plugin's window picks the step to show, and **Skip step** bypasses only that one. The 128
+automation slots are shared among the steps, and each slot's name starts with its step's number. A sidechain sent to
+PluginFinder reaches every loaded plugin that has one; turn it on in the plugin itself.
 
 ## Building
 
@@ -14,6 +19,7 @@ Needs CMake 3.22 or later (`brew install cmake`). JUCE is downloaded the first t
 make wrapper                       # build
 make wrapper-install               # build and copy to ~/Library/Audio/Plug-Ins
 make wrapper-check Q="vocal chain" # ask the running app without a DAW
+make wrapper-chain-check           # test chains and the sidechain
 ```
 
 ## License

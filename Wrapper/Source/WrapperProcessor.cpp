@@ -17,6 +17,7 @@ JUCE_END_IGNORE_WARNINGS_GCC_LIKE
 
 WrapperProcessor::WrapperProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo())
+                                       .withInput ("Sidechain", juce::AudioChannelSet::stereo())
                                        .withOutput ("Output", juce::AudioChannelSet::stereo())),
       bypass (addBypass()),
       host (*this) {}
@@ -31,8 +32,9 @@ juce::AudioParameterBool& WrapperProcessor::addBypass()
 bool WrapperProcessor::isBusesLayoutSupported (const BusesLayout& layout) const
 {
     const auto out = layout.getMainOutputChannelSet();
-    return out == layout.getMainInputChannelSet()
-        && (out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo());
+    const auto isMonoOrStereo = [] (const juce::AudioChannelSet& set) { return set == juce::AudioChannelSet::mono() || set == juce::AudioChannelSet::stereo(); };
+    const auto side = layout.getChannelSet (true, 1);
+    return out == layout.getMainInputChannelSet() && isMonoOrStereo (out) && (side.isDisabled() || isMonoOrStereo (side));
 }
 
 void WrapperProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)

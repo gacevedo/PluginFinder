@@ -7,7 +7,7 @@ ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report claude-report stop clean wrapper wrapper-install wrapper-check wrapper-host-check
+.PHONY: generate build test run coverage ask-report claude-report stop clean wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -60,6 +60,10 @@ FORMAT ?= AU
 ID ?= aumf,FQ4p,FabF
 wrapper-host-check: wrapper
 	$(WRAPPER)/WrapperCheck_artefacts/Release/WrapperCheck --host "$(FORMAT)" "$(ID)" "$(NAME)"
+
+## wrapper-chain-check: test chains, the sidechain and saved projects with the tool's own plugins
+wrapper-chain-check: wrapper
+	$(WRAPPER)/WrapperCheck_artefacts/Release/WrapperCheck --chain
 
 ## stop: quit the running app, if any
 stop:
