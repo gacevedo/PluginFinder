@@ -22,6 +22,9 @@ nonisolated struct PluginLocation: Codable, Hashable, Sendable {
     /// What a DAW calls it: "FabFilter: Pro-Q 4" for an Audio Unit, the plugin's own name in
     /// the bundle for the rest. nil in caches written before this was kept, until the next scan.
     var hostName: String?
+    /// An Audio Unit's type, subtype and manufacturer, "aumf,FQ4p,FabF": how a host finds it.
+    /// nil for the other formats, and in caches written before this was kept.
+    var audioUnit: String?
 
     var url: URL? { path.map { URL(fileURLWithPath: $0) } }
 }
@@ -79,6 +82,8 @@ nonisolated struct DiscoveredPlugin: Hashable, Sendable {
     var kind: PluginKind?
     /// See PluginLocation.hostName.
     var hostName: String?
+    /// See PluginLocation.audioUnit.
+    var audioUnit: String?
 }
 
 extension String {

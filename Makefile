@@ -2,9 +2,12 @@ PROJECT := PluginFinder.xcodeproj
 SCHEME := PluginFinder
 DERIVED := build
 APP := $(DERIVED)/Build/Products/Debug/PluginFinder.app
+WRAPPER := $(DERIVED)/wrapper
+ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
+PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report claude-report stop clean
+.PHONY: generate build test run coverage ask-report claude-report stop clean wrapper wrapper-install wrapper-check wrapper-host-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -33,6 +36,30 @@ ask-report: build
 ## claude-report: ask Claude a few questions with the saved API key (costs a few cents, needs Keychain access)
 claude-report: build
 	$(APP)/Contents/MacOS/PluginFinder --claude-report $(DERIVED)/claude-report.md
+
+## wrapper: build the AU and VST3 plugin (needs cmake; downloads JUCE the first time)
+wrapper:
+	cmake -S Wrapper -B $(WRAPPER) -G Xcode
+	cmake --build $(WRAPPER) --config Release -- -quiet
+
+## wrapper-install: copy the plugin into your user plug-in folders
+wrapper-install: wrapper
+	mkdir -p "$(PLUGINS)/Components" "$(PLUGINS)/VST3"
+	rm -rf "$(PLUGINS)/Components/PluginFinder.component" "$(PLUGINS)/VST3/PluginFinder.vst3"
+	cp -R $(ARTEFACTS)/AU/PluginFinder.component "$(PLUGINS)/Components/"
+	cp -R $(ARTEFACTS)/VST3/PluginFinder.vst3 "$(PLUGINS)/VST3/"
+	codesign --force --sign - "$(PLUGINS)/Components/PluginFinder.component" "$(PLUGINS)/VST3/PluginFinder.vst3"
+
+## wrapper-check: ask the running app Q="vocal chain" with the plugin's code, without a DAW
+Q ?= vocal chain
+wrapper-check: wrapper
+	$(WRAPPER)/WrapperCheck_artefacts/Release/WrapperCheck "$(Q)" $(WRAPPER)/window.png
+
+## wrapper-host-check: load a plugin with the wrapper's code and test audio, state, bypass and swapping
+FORMAT ?= AU
+ID ?= aumf,FQ4p,FabF
+wrapper-host-check: wrapper
+	$(WRAPPER)/WrapperCheck_artefacts/Release/WrapperCheck --host "$(FORMAT)" "$(ID)" "$(NAME)"
 
 ## stop: quit the running app, if any
 stop:

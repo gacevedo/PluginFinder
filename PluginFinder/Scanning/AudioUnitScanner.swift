@@ -20,9 +20,19 @@ nonisolated struct AudioUnitScanner: Sendable {
                 url: Self.bundleURL(of: component),
                 tags: component.allTagNames,
                 kind: kind,
-                hostName: "\(component.manufacturerName): \(component.name)"
+                hostName: "\(component.manufacturerName): \(component.name)",
+                audioUnit: Self.codes(component.audioComponentDescription)
             )
         }
+    }
+
+    /// "aumf,FQ4p,FabF". The codes are four bytes each, usually ASCII but sometimes with spaces.
+    static func codes(_ description: AudioComponentDescription) -> String {
+        [description.componentType, description.componentSubType, description.componentManufacturer]
+            .map { code in
+                String(String.UnicodeScalarView([24, 16, 8, 0].map { Unicode.Scalar(UInt8(truncatingIfNeeded: code >> $0)) }))
+            }
+            .joined(separator: ",")
     }
 
     /// Bundle location for AUv2 components (nil for AUv3 app extensions).

@@ -6,7 +6,8 @@ nonisolated struct PluginScanner: Sendable {
     var presets = PresetScanner()
 
     func scan() -> [Plugin] {
-        let merged = PluginMerger.merge(AudioUnitScanner().scan() + BundleScanner(roots: bundleRoots).scan())
+        let found = AudioUnitScanner().scan() + BundleScanner(roots: bundleRoots).scan()
+        let merged = PluginMerger.merge(found.filter { !WrapperProtocol.isWrapper($0) })
         return presets.attach(to: merged)
     }
 
