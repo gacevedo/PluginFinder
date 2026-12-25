@@ -7,7 +7,7 @@ ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report claude-report stop clean wrapper wrapper-install wrapper-check
+.PHONY: generate build test run coverage ask-report claude-report stop clean wrapper wrapper-install wrapper-check wrapper-host-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -54,6 +54,12 @@ wrapper-install: wrapper
 Q ?= vocal chain
 wrapper-check: wrapper
 	$(WRAPPER)/WrapperCheck_artefacts/Release/WrapperCheck "$(Q)" $(WRAPPER)/window.png
+
+## wrapper-host-check: load a plugin with the wrapper's code and test audio, state, bypass and swapping
+FORMAT ?= AU
+ID ?= aumf,FQ4p,FabF
+wrapper-host-check: wrapper
+	$(WRAPPER)/WrapperCheck_artefacts/Release/WrapperCheck --host "$(FORMAT)" "$(ID)" "$(NAME)"
 
 ## stop: quit the running app, if any
 stop:

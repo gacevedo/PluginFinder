@@ -1,3 +1,4 @@
+import AudioToolbox
 import Foundation
 import Testing
 @testable import PluginFinder
@@ -27,6 +28,43 @@ struct WrapperMessageTests {
         #expect(try buffer.append(Data("c\n\nde\nf".utf8)) == [Data("abc".utf8), Data("de".utf8)])
         #expect(try buffer.append(Data("\n".utf8)) == [Data("f".utf8)])
         #expect(throws: LineBuffer.TooLong.self) { try buffer.append(Data("123456789".utf8)) }
+    }
+
+    @Test func resultsSayWhatToLoad() throws {
+        let unit = DiscoveredPlugin(name: "Pro-Q 4", vendor: "FabFilter", vendorIsReliable: true, format: .au, kind: .effect,
+                                    hostName: "FabFilter: Pro-Q 4", audioUnit: "aumf,FQ4p,FabF")
+        let vst3 = DiscoveredPlugin(name: "Pro-Q 4", vendor: "FabFilter", vendorIsReliable: true, format: .vst3,
+                                    url: URL(fileURLWithPath: "/Q.vst3"), hostName: "FabFilter Pro-Q 4")
+        var plugin = try #require(PluginMerger.merge([unit, vst3]).first)
+        // The codes come back from the cache.
+        plugin.locations = try JSONDecoder().decode([PluginLocation].self, from: JSONEncoder().encode(plugin.locations))
+
+        typealias Loadable = WrapperAnswer.Loadable
+        let au = Loadable(format: .au, id: "aumf,FQ4p,FabF", name: "FabFilter: Pro-Q 4")
+        let bundle = Loadable(format: .vst3, id: "/Q.vst3", name: "FabFilter Pro-Q 4")
+        #expect(Loadable.all(for: plugin, preferring: .vst3) == [bundle, au])
+        #expect(Loadable.all(for: plugin, preferring: .au) == [au, bundle])
+        #expect(Loadable.problem(with: plugin) == nil)
+
+        plugin.kind = .instrument
+        #expect(Loadable.problem(with: plugin) == "instrument")
+        plugin.kind = .effect
+        plugin.locations = [PluginLocation(format: .aax, path: "/Q.aaxplugin", hostName: "Q")]
+        #expect(Loadable.problem(with: plugin) == "can't be loaded here")
+        plugin.formats = []
+        #expect(Loadable.problem(with: plugin) == "not installed")
+    }
+
+    @Test func audioUnitCodesKeepTheirSpaces() {
+        let description = AudioComponentDescription(componentType: 0x61756678, componentSubType: 0x4142_2043, componentManufacturer: 0x2155_4144,
+                                                    componentFlags: 0, componentFlagsMask: 0)
+        #expect(AudioUnitScanner.codes(description) == "aufx,AB C,!UAD")
+    }
+
+    /// Caches from before the codes were kept still load.
+    @Test func readsLocationsWithoutCodes() throws {
+        let old = Data(#"[{"format":"AU","path":"/Q.component","hostName":"V: Q"}]"#.utf8)
+        #expect(try JSONDecoder().decode([PluginLocation].self, from: old).first?.audioUnit == nil)
     }
 
     @Test func theWrapperIsNotListed() {

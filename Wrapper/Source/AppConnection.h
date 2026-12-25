@@ -3,6 +3,7 @@
 #include <juce_events/juce_events.h>
 #include <optional>
 #include <vector>
+#include "PluginChoice.h"
 
 /** Talks to the PluginFinder app over its Unix socket, on its own thread.
 
@@ -18,6 +19,10 @@ public:
         juce::String name, vendor, reason, settings;
         juce::StringArray formats;
         bool installed = true;
+        /** Ways to load it, best first. */
+        std::vector<PluginChoice> load;
+        /** Why it can't be loaded. */
+        juce::String blocked;
     };
 
     struct State

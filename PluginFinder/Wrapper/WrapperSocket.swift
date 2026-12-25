@@ -33,11 +33,10 @@ nonisolated final class WrapperConnection: @unchecked Sendable {
     deinit { source.cancel() }
 
     func send(_ reply: WrapperReply) {
-        guard var data = try? JSONEncoder().encode(reply) else { return }
-        data.append(UInt8(ascii: "\n"))
+        guard let data = try? JSONEncoder().encode(reply) else { return }
         queue.async { [self] in
             guard !source.isCancelled else { return }
-            var rest = data[...]
+            var rest = data + [UInt8(ascii: "\n")]
             while !rest.isEmpty {
                 let count = rest.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
                 if count < 0, errno == EINTR { continue }

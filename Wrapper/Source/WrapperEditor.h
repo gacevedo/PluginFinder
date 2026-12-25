@@ -1,11 +1,14 @@
 #pragma once
 
-#include <juce_gui_basics/juce_gui_basics.h>
+#include <juce_audio_utils/juce_audio_utils.h>
 #include "QuestionField.h"
 #include "WrapperProcessor.h"
 
-/** The question field and the app's answer. */
-class WrapperEditor : public juce::AudioProcessorEditor, private juce::ChangeListener
+/** The question field and the app's answer, or the loaded plugin's own window under a slim bar. */
+class WrapperEditor : public juce::AudioProcessorEditor,
+                      private juce::ChangeListener,
+                      private PluginHost::Listener,
+                      private juce::ComponentListener
 {
 public:
     explicit WrapperEditor (WrapperProcessor&);
@@ -14,25 +17,47 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    /** Loads a result, asking first when that replaces a plugin. */
+    void choose (int index);
+
 private:
     /** The answer's rows, as tall as their text needs. */
     class Results : public juce::Component
     {
     public:
-        void show (const AppConnection::State&);
+        std::function<void (int)> onChoose;
+
+        void show (const std::vector<AppConnection::Item>&);
         void layOut (int width);
+        void select (int index);
+        int getSelection() const { return selection; }
+        juce::Rectangle<int> getRowBounds (int index) const;
         void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDoubleClick (const juce::MouseEvent&) override;
 
     private:
-        struct Row { juce::TextLayout text; int y = 0, height = 0; bool installed = true; };
-        AppConnection::State state;
+        struct Row { juce::TextLayout text; int y = 0, height = 0; bool loadable = true; };
+        int rowAt (int y) const;
+        std::vector<AppConnection::Item> items;
         std::vector<Row> rows;
+        int selection = 0;
     };
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
+    void hostedPluginWillGo() override { closePluginWindow(); }
+    void hostedPluginChanged() override;
+    void componentMovedOrResized (juce::Component&, bool moved, bool resized) override;
+
     void refresh();
+    /** Switches between the results and the plugin's window, and sizes ours to match. */
+    void showView (bool results);
+    void closePluginWindow();
+    bool showsPlugin() const { return pluginWindow != nullptr; }
     void askOrStop();
+    void returnPressed();
     void openApp();
+    void load (const AppConnection::Item&);
 
     WrapperProcessor& wrapper;
     QuestionField field { 1000 }; // WrapperProtocol.maxQuestionLength
@@ -40,6 +65,19 @@ private:
     juce::Label status;
     juce::Viewport viewport;
     Results results;
+
+    // The bar, shown once a plugin is chosen
+    juce::TextButton viewButton;
+    juce::Label pluginName;
+    juce::ToggleButton bypassButton { "Bypass" };
+    juce::ButtonParameterAttachment bypassAttachment;
+
+    // Replacing a plugin asks first
+    std::optional<AppConnection::Item> replacement;
+    juce::TextButton replaceButton { "Replace" }, keepButton { "Cancel" };
+
+    std::unique_ptr<juce::AudioProcessorEditor> pluginWindow;
+    bool resizing = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WrapperEditor)
 };

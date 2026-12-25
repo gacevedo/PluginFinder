@@ -14,10 +14,11 @@ FetchContent_MakeAvailable(JUCE)
 set(WRAPPER_SOURCES
     Source/AppConnection.cpp
     Source/AppLauncher.mm
+    Source/PluginHost.cpp
     Source/QuestionField.mm
     Source/WrapperEditor.cpp
     Source/WrapperProcessor.cpp)
-set(WRAPPER_DEFINITIONS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+set(WRAPPER_DEFINITIONS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_PLUGINHOST_VST3=1)
 
 # The app leaves out a plugin with this name and vendor when it scans (WrapperProtocol.isWrapper).
 juce_add_plugin(PluginFinderWrapper
@@ -30,7 +31,8 @@ juce_add_plugin(PluginFinderWrapper
     AU_MAIN_TYPE kAudioUnitType_Effect
     VST3_CATEGORIES Fx Tools
     # A Unix socket can't be declared in resourceUsage, so hosts must not sandbox on the strength of it.
-    SUPPRESS_AU_PLIST_RESOURCE_USAGE TRUE)
+    SUPPRESS_AU_PLIST_RESOURCE_USAGE TRUE
+    PLUGINHOST_AU TRUE)
 target_sources(PluginFinderWrapper PRIVATE ${WRAPPER_SOURCES} Source/PluginEntry.cpp)
 target_compile_features(PluginFinderWrapper PUBLIC cxx_std_20)
 target_compile_definitions(PluginFinderWrapper PUBLIC ${WRAPPER_DEFINITIONS} JUCE_VST3_CAN_REPLACE_VST2=0)
@@ -38,8 +40,8 @@ target_link_libraries(PluginFinderWrapper
     PRIVATE juce::juce_audio_utils "-framework AppKit"
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
-# Asks the running app a question with the plugin's own code, without a DAW.
-juce_add_console_app(WrapperCheck)
+# Runs the plugin's own code without a DAW: asks the running app, or loads a plugin and tests it.
+juce_add_console_app(WrapperCheck PLUGINHOST_AU TRUE)
 target_sources(WrapperCheck PRIVATE ${WRAPPER_SOURCES} Check/Main.cpp)
 target_include_directories(WrapperCheck PRIVATE Source)
 target_compile_features(WrapperCheck PRIVATE cxx_std_20)

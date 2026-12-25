@@ -42,6 +42,44 @@ nonisolated struct WrapperAnswer: Codable, Equatable, Sendable {
         var reason: String?
         /// What to aim for, from Claude only.
         var settings: String?
+        /// Ways to load it inside the wrapper, best first; nil when there are none.
+        var load: [Loadable]?
+        /// Why it can't be loaded: "not installed", "instrument".
+        var blocked: String?
+    }
+
+    /// One format of a plugin the wrapper can host.
+    struct Loadable: Codable, Equatable, Sendable {
+        var format: PluginFormat
+        /// An Audio Unit's codes ("aumf,FQ4p,FabF") or a VST3 bundle's path.
+        var id: String
+        /// Which plugin, in a VST3 bundle that holds several.
+        var name: String
+
+        /// The formats the wrapper hosts: JUCE can't host CLAP, and only Pro Tools can host AAX.
+        static func all(for plugin: Plugin, preferring format: PluginFormat = InsertFormat.preferred) -> [Loadable] {
+            InsertFormat.order(preferring: format).flatMap { format in
+                plugin.locations.filter { $0.format == format }.compactMap { location in
+                    let id: String? = switch format {
+                    case .au: location.audioUnit
+                    case .vst3: location.path
+                    case .clap, .aax: nil
+                    }
+                    return id.map { Loadable(format: format, id: $0, name: location.hostName ?? plugin.name) }
+                }
+            }
+        }
+
+        /// The wrapper is an effect, so it can only stand in for effects.
+        static func problem(with plugin: Plugin) -> String? {
+            if !plugin.isInstalled { return "not installed" }
+            switch plugin.kind {
+            case .instrument: return "instrument"
+            case .midiEffect: return "MIDI effect"
+            case .effect, .other, nil: break
+            }
+            return all(for: plugin).isEmpty ? "can't be loaded here" : nil
+        }
     }
 
     /// "Asking Claude…" while a model is working.
@@ -61,8 +99,10 @@ extension WrapperAnswer {
             note = AskFallback.note(reason: reason, reading: reading)
         }
         items = model.plugins.map { plugin in
-            Item(name: plugin.name, vendor: plugin.vendorName, formats: plugin.formats.map(\.rawValue),
-                 installed: plugin.isInstalled, reason: model.reason(for: plugin), settings: model.settings(for: plugin))
+            let blocked = Loadable.problem(with: plugin)
+            return Item(name: plugin.name, vendor: plugin.vendorName, formats: plugin.formats.map(\.rawValue),
+                 installed: plugin.isInstalled, reason: model.reason(for: plugin), settings: model.settings(for: plugin),
+                 load: blocked == nil ? Loadable.all(for: plugin) : nil, blocked: blocked)
         }
     }
 }

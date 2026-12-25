@@ -15,7 +15,13 @@ public:
     void setPlaceholder (const juce::String&);
     void focus();
 
+    /** REAPER handles many keys before any view sees them. Its API, which only a VST3 can reach, lets the field have
+        its editing shortcuts first. Takes REAPER's `plugin_register`; call before creating a field. */
+    static void setReaperRegister (void* pluginRegister);
+
     std::function<void()> onTextChange, onReturnKey, onEscapeKey;
+    /** The up (-1) and down (1) arrows. */
+    std::function<void (int)> onArrowKey;
 
 private:
     struct Native;

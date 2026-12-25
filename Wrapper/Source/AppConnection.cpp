@@ -233,6 +233,12 @@ void AppConnection::receive (const juce::String& line)
                     if (auto* formats = value["formats"].getArray())
                         for (auto& format : *formats)
                             item.formats.add (format.toString());
+                    if (auto* choices = value["load"].getArray())
+                        for (auto& choice : *choices)
+                            item.load.push_back ({ choice["format"].toString(), choice["id"].toString(), choice["name"].toString() });
+                    item.blocked = value["blocked"].toString();
+                    if (item.load.empty() && item.blocked.isEmpty())
+                        item.blocked = "update the PluginFinder app to load it"; // from before this was sent
                     s.items.push_back (std::move (item));
                 }
         }
