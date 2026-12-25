@@ -85,6 +85,18 @@ void AppConnection::cancel()
         outgoing.add (json ({ { "type", "cancel" } }));
 }
 
+void AppConnection::clear()
+{
+    cancel();
+    update ([] (State& s)
+    {
+        // No longer running, so whatever still arrives for the question is ignored.
+        const auto link = s.link;
+        s = {};
+        s.link = link;
+    });
+}
+
 void AppConnection::run()
 {
     while (! threadShouldExit())

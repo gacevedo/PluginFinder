@@ -551,5 +551,20 @@ int main (int argc, char* argv[])
         pump (100);
         draw ("-replace");
     }
+
+    // Emptying the field forgets the answer, even one still on its way. Only with a chain, which asks no model.
+    if (ok && state.chain.isNotEmpty())
+    {
+        const auto isEmpty = [] (const auto& s) { return ! s.running && s.items.empty() && s.question.isEmpty() && s.link == AppConnection::Link::ready; };
+        processor.connection.clear();
+        ok = isEmpty (processor.connection.getState());
+        processor.connection.ask (processor.question);
+        processor.connection.clear();
+        pump (1000);
+        ok = ok && isEmpty (processor.connection.getState());
+        processor.connection.ask (processor.question);
+        ok = waitFor (5, [] (const auto& s) { return s.answered && ! s.items.empty(); }) && ok;
+        std::cout << "clearing: " << (ok ? "ok" : "FAILED") << std::endl;
+    }
     return ok && state.error.isEmpty() ? 0 : 1;
 }

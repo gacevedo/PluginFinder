@@ -42,6 +42,8 @@ public:
     void start();
     void ask (const juce::String& question);
     void cancel();
+    /** Forgets the question and its answer, and stops one that is still running. */
+    void clear();
     /** Tries now instead of at the next retry. */
     void retry() { wake.signal(); }
 

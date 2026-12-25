@@ -58,6 +58,7 @@ private:
     bool showsPlugin() const { return pluginWindow != nullptr; }
     void askOrStop();
     void returnPressed (bool shift);
+    void questionChanged();
     void openApp();
     /** Loads it, or asks first when that replaces something. */
     void offer (juce::String name, std::vector<PluginHost::Request>, bool isChain);

@@ -17,7 +17,7 @@ WrapperEditor::WrapperEditor (WrapperProcessor& p)
 {
     field.setPlaceholder (juce::String::fromUTF8 ("compress vocal with vintage color…"));
     field.setText (wrapper.question);
-    field.onTextChange = [this] { wrapper.question = field.getText(); };
+    field.onTextChange = [this] { questionChanged(); };
     field.onReturnKey = [this] (bool shift) { returnPressed (shift); };
     field.onEscapeKey = [this] { wrapper.connection.cancel(); };
     field.onArrowKey = [this] (int step)
@@ -73,6 +73,17 @@ WrapperEditor::~WrapperEditor()
 }
 
 //==============================================================================
+/** Like the app's panel: emptying the field clears the answer, other edits keep it until the next question. */
+void WrapperEditor::questionChanged()
+{
+    wrapper.question = field.getText();
+    if (wrapper.question.trim().isNotEmpty())
+        return;
+    replacement.reset();
+    wrapper.connection.clear();
+    refresh();
+}
+
 void WrapperEditor::askOrStop()
 {
     replacement.reset();
