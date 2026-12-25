@@ -4,7 +4,7 @@
 #include "AppConnection.h"
 #include "PluginHost.h"
 
-/** The plugin the DAW sees: runs the track through the plugin the user chose, if any, and holds the
+/** The plugin the DAW sees: runs the track through the plugins the user chose, if any, and holds the
     connection to the app so an answer outlives the window. */
 class WrapperProcessor : public juce::AudioProcessor,
                          private juce::VST3ClientExtensions
@@ -19,10 +19,12 @@ public:
     // What the window shows; message thread only. The question is saved with the project.
     juce::String question;
     bool showsResults = true;
+    /** The step of the chain whose window shows. */
+    int step = 0;
     juce::Point<int> resultsSize { 480, 420 };
 
     const juce::String getName() const override { return "PluginFinder"; }
-    void prepareToPlay (double rate, int maxBlock) override { host.prepare (rate, maxBlock, getMainBusNumInputChannels()); }
+    void prepareToPlay (double rate, int maxBlock) override { host.prepare (rate, maxBlock, getMainBusNumInputChannels(), getChannelCountOfBus (true, 1)); }
     void releaseResources() override { host.release(); }
     void reset() override { host.reset(); }
     void setNonRealtime (bool) noexcept override;

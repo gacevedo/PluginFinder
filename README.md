@@ -84,7 +84,7 @@ make test   # run the tests
 ```
 
 To ask from inside a DAW, build the plugin too: `make wrapper-install` (needs `brew install cmake`). It is an
-early version: double-click a result to load that plugin in the same slot. See [Wrapper/README.md](Wrapper/README.md), also for its license.
+early version: double-click a result to load that plugin in the same slot, or load a whole chain. See [Wrapper/README.md](Wrapper/README.md), also for its license.
 
 The Xcode project is generated from `project.yml`. To work in Xcode, run `make generate`, then open
 `PluginFinder.xcodeproj`.

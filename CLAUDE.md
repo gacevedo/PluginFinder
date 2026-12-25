@@ -78,10 +78,10 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   the VST3 registers a `<accelerator` with REAPER's API; an AU can't, and needs REAPER's "Send all keyboard input to plug-in".
   Simulated key presses miss this, since REAPER reads the physical modifier keys (`CGEventSourceFlagsState`). JUCE is pinned and used under the AGPLv3: keep JUCE code
   out of the app, which is Apache 2.0.
-  `PluginHost` loads the chosen plugin and runs audio through it. The audio thread only tries `audioLock`; `pluginLock`
-  keeps the plugin alive for the automation slots. The number of slots and their IDs are saved in projects: never change
-  them. Audio Units often insist on a sidechain (four inputs), so size buffers by what the plugin has, not by the track.
-  After changing it, run `make wrapper-host-check` with a few plugins (`ID=aufx,Sth3,OekS`; `FORMAT=VST3 ID=<path>`).
+  `PluginHost` loads the chosen plugins and runs audio through them in order (`Step`). The audio thread only tries `audioLock`; `pluginLock`
+  keeps the plugins alive for the automation slots. The number of slots, their IDs and each step's range of them are saved in
+  projects: never change them, and give a replacement its predecessor's range. Audio Units often insist on a sidechain (four inputs), so size buffers by what the plugin has, not by the track.
+  After changing it, run `make wrapper-chain-check` (chains, sidechain, saved projects) and `make wrapper-host-check` with a few plugins (`ID=aufx,Sth3,OekS`; `FORMAT=VST3 ID=<path>`).
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
 - `Settings/`: Settings window (⌘,) with tabs; launch at login via SMAppService

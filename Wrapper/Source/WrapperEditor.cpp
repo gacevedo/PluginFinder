@@ -18,7 +18,7 @@ WrapperEditor::WrapperEditor (WrapperProcessor& p)
     field.setPlaceholder (juce::String::fromUTF8 ("compress vocal with vintage color…"));
     field.setText (wrapper.question);
     field.onTextChange = [this] { wrapper.question = field.getText(); };
-    field.onReturnKey = [this] { returnPressed(); };
+    field.onReturnKey = [this] (bool shift) { returnPressed (shift); };
     field.onEscapeKey = [this] { wrapper.connection.cancel(); };
     field.onArrowKey = [this] (int step)
     {
@@ -31,7 +31,15 @@ WrapperEditor::WrapperEditor (WrapperProcessor& p)
     askButton.onClick = [this] { askOrStop(); };
     openButton.onClick = [this] { openApp(); };
     viewButton.onClick = [this] { showView (showsPlugin()); };
-    replaceButton.onClick = [this] { if (auto item = std::exchange (replacement, {})) load (*item); };
+    replaceButton.onClick = [this] { replace (false); };
+    replaceAllButton.onClick = [this] { replace (true); };
+    chainButton.onClick = [this] { chooseChain(); };
+    stepMenu.onChange = [this]
+    {
+        wrapper.step = stepMenu.getSelectedId() - 1;
+        showView (false);
+    };
+    stepBypassButton.onClick = [this] { wrapper.host.setBypassed (wrapper.step, stepBypassButton.getToggleState()); };
     keepButton.onClick = [this] { replacement.reset(); refresh(); };
     results.onChoose = [this] (int index) { choose (index); };
 
@@ -47,7 +55,8 @@ WrapperEditor::WrapperEditor (WrapperProcessor& p)
     for (auto* component : std::initializer_list<juce::Component*> { &field, &askButton, &status, &viewport })
         addAndMakeVisible (component);
     for (auto* component : std::initializer_list<juce::Component*> { &openButton, &viewButton, &pluginName, &bypassButton,
-                                                                      &replaceButton, &keepButton })
+                                                                      &stepMenu, &stepBypassButton, &chainButton,
+                                                                      &replaceButton, &replaceAllButton, &keepButton })
         addChildComponent (component);
 
     wrapper.connection.addChangeListener (this);
@@ -73,14 +82,19 @@ void WrapperEditor::askOrStop()
         wrapper.connection.ask (field.getText());
 }
 
-/** Asks a new question; once it is answered, loads the selected result, like the app's panel. */
-void WrapperEditor::returnPressed()
+/** Asks a new question; once it is answered, loads the selected result, or with shift the whole chain, like the app's panel. */
+void WrapperEditor::returnPressed (bool shift)
 {
     const auto state = wrapper.connection.getState();
     if (state.running)
         return;
     if (state.answered && ! state.items.empty() && field.getText().trim() == state.question)
-        choose (results.getSelection());
+    {
+        if (shift && state.chain.isNotEmpty())
+            chooseChain();
+        else
+            choose (results.getSelection());
+    }
     else
         askOrStop();
 }
@@ -100,20 +114,52 @@ void WrapperEditor::choose (int index)
         return;
 
     const auto& item = items[static_cast<size_t> (index)];
-    if (item.load.empty())
-        return;
-    if (wrapper.host.getTitle().isEmpty())
-        return load (item);
-    replacement = item;
-    refresh();
+    if (! item.load.empty())
+        offer (item.name, { { item.name, item.load, {} } }, false);
 }
 
-void WrapperEditor::load (const AppConnection::Item& item) { wrapper.host.load (item.name, item.load); }
+void WrapperEditor::chooseChain()
+{
+    const auto state = wrapper.connection.getState();
+    if (state.running || state.chain.isEmpty() || wrapper.host.getLoading().isNotEmpty())
+        return;
+
+    // What can't be loaded goes along, so that the host names it with the rest it leaves out.
+    std::vector<PluginHost::Request> requests;
+    for (auto& item : state.items)
+        requests.push_back ({ item.name, item.load, item.blocked });
+    if (std::any_of (requests.begin(), requests.end(), [] (auto& r) { return ! r.choices.empty(); }))
+        offer ("this " + state.chain.toLowerCase(), std::move (requests), true);
+}
+
+void WrapperEditor::offer (juce::String name, std::vector<PluginHost::Request> requests, bool isChain)
+{
+    replacement = Replacement { std::move (name), std::move (requests), isChain };
+    if (wrapper.host.getNumSteps() == 0)
+        replace (true);
+    else
+        refresh();
+}
+
+/** Everything, or the step whose window shows. */
+void WrapperEditor::replace (bool everything)
+{
+    auto chosen = std::exchange (replacement, {});
+    if (! chosen.has_value())
+        return;
+    if (everything || chosen->isChain)
+    {
+        wrapper.step = 0;
+        return wrapper.host.load (std::move (chosen->requests));
+    }
+    wrapper.host.load (std::move (chosen->requests), wrapper.step);
+}
 
 void WrapperEditor::hostedPluginChanged()
 {
     const auto& host = wrapper.host;
-    const auto justLoaded = host.getPlugin() != nullptr && host.getLoading().isEmpty() && host.getError().isEmpty() && ! showsPlugin();
+    wrapper.step = juce::jlimit (0, juce::jmax (0, host.getNumSteps() - 1), wrapper.step);
+    const auto justLoaded = host.getPlugin (wrapper.step) != nullptr && host.getLoading().isEmpty() && host.getError().isEmpty() && ! showsPlugin();
     if (justLoaded)
         showView (false);
     else
@@ -129,10 +175,16 @@ void WrapperEditor::closePluginWindow()
     pluginWindow.reset();
 }
 
+int WrapperEditor::getBarHeight() const { return wrapper.host.getNumSteps() > 1 ? 2 * barHeight : barHeight; }
+
 void WrapperEditor::showView (bool showResults)
 {
     closePluginWindow();
-    if (auto* plugin = wrapper.host.getPlugin(); plugin != nullptr && ! showResults)
+    auto& host = wrapper.host;
+    for (int i = 0; i < host.getNumSteps() && host.getPlugin (wrapper.step) == nullptr; ++i)
+        if (host.getPlugin (i) != nullptr) // the chosen step couldn't be loaded
+            wrapper.step = i;
+    if (auto* plugin = host.getPlugin (wrapper.step); plugin != nullptr && ! showResults)
     {
         pluginWindow.reset (plugin->hasEditor() ? plugin->createEditorAndMakeActive() : nullptr);
         if (pluginWindow == nullptr)
@@ -146,11 +198,11 @@ void WrapperEditor::showView (bool showResults)
         if (pluginWindow != nullptr)
         {
             addAndMakeVisible (*pluginWindow);
-            pluginWindow->setTopLeftPosition (0, barHeight);
+            pluginWindow->setTopLeftPosition (0, getBarHeight());
             pluginWindow->addComponentListener (this);
             setResizable (pluginWindow->isResizable(), false);
-            setResizeLimits (200, barHeight + 50, 8000, 8000);
-            setSize (juce::jmax (320, pluginWindow->getWidth()), pluginWindow->getHeight() + barHeight);
+            setResizeLimits (200, getBarHeight() + 50, 8000, 8000);
+            setSize (juce::jmax (320, pluginWindow->getWidth()), pluginWindow->getHeight() + getBarHeight());
         }
         else
         {
@@ -169,7 +221,7 @@ void WrapperEditor::componentMovedOrResized (juce::Component&, bool, bool wasRes
     if (! wasResized || resizing || pluginWindow == nullptr)
         return;
     const juce::ScopedValueSetter<bool> guard (resizing, true);
-    setSize (juce::jmax (320, pluginWindow->getWidth()), pluginWindow->getHeight() + barHeight);
+    setSize (juce::jmax (320, pluginWindow->getWidth()), pluginWindow->getHeight() + getBarHeight());
 }
 
 void WrapperEditor::refresh()
@@ -179,8 +231,14 @@ void WrapperEditor::refresh()
     const auto& host = wrapper.host;
     const auto loading = host.getLoading();
 
+    const auto isChain = host.getNumSteps() > 1;
+
     juce::String line;
-    if (replacement.has_value())               line = "Replace " + host.getTitle() + " with " + replacement->name + "? Its settings are lost, and its automation will move the new controls.";
+    if (replacement.has_value())
+    {
+        const auto old = isChain && replacement->isChain ? "the " + juce::String (host.getNumSteps()) + " loaded plugins" : host.getTitle (wrapper.step);
+        line = "Replace " + old + " with " + replacement->name + "? The old settings are lost, and the old automation will move the new controls.";
+    }
     else if (loading.isNotEmpty())             line = "Loading " + loading + juce::String::fromUTF8 ("…");
     else if (host.getError().isNotEmpty())     line = host.getError();
     else if (state.link == Link::connecting)   line = juce::String::fromUTF8 ("Connecting to PluginFinder…");
@@ -191,30 +249,59 @@ void WrapperEditor::refresh()
     else if (state.error.isNotEmpty())         line = state.error;
     else if (state.note.isNotEmpty())          line = state.note;
     else if (state.answered && state.items.empty()) line = "Nothing installed fits. Try describing the sound differently.";
-    else if (state.chain.isNotEmpty())         line = state.chain + ", first to last. Double-click a step to load it.";
+    else if (state.chain.isNotEmpty())         line = state.chain + ", first to last. Load it all, or double-click a step.";
     else if (state.answered)                   line = "Double-click a plugin to load it here.";
     else                                       line = juce::String::fromUTF8 ("Describe a problem or a goal, then press ↩.");
     status.setText (line, juce::dontSendNotification);
 
-    const auto plugin = showsPlugin(), chosen = host.getTitle().isNotEmpty(), asking = replacement.has_value();
+    const auto plugin = showsPlugin(), chosen = host.getNumSteps() > 0, asking = replacement.has_value();
     for (auto* component : std::initializer_list<juce::Component*> { &field, &askButton, &status, &viewport })
         component->setVisible (! plugin);
     askButton.setButtonText (state.running ? "Stop" : "Ask");
     askButton.setEnabled (state.link == Link::ready);
     openButton.setVisible (! plugin && ! asking && state.link == Link::notRunning);
     replaceButton.setVisible (! plugin && asking);
+    replaceAllButton.setVisible (! plugin && asking && isChain && ! replacement->isChain);
     keepButton.setVisible (! plugin && asking);
+    chainButton.setVisible (! plugin && ! asking && ! state.running && state.chain.isNotEmpty() && state.link == Link::ready
+                            && std::any_of (state.items.begin(), state.items.end(), [] (auto& item) { return ! item.load.empty(); }));
+    chainButton.setEnabled (loading.isEmpty());
 
     viewButton.setVisible (chosen);
-    viewButton.setEnabled (host.getPlugin() != nullptr && loading.isEmpty());
-    viewButton.setButtonText (plugin ? "Results" : "Show plugin");
+    auto loaded = false;
+    for (int i = 0; i < host.getNumSteps(); ++i)
+        loaded = loaded || host.getPlugin (i) != nullptr;
+    viewButton.setEnabled (loaded && loading.isEmpty());
+    viewButton.setButtonText (plugin ? "Results" : isChain ? "Show chain" : "Show plugin");
     pluginName.setVisible (chosen);
-    pluginName.setText (host.getTitle() + (host.getPlugin() == nullptr ? " (not loaded)" : ""), juce::dontSendNotification);
-    bypassButton.setVisible (host.getPlugin() != nullptr);
+    pluginName.setText (isChain ? "Chain of " + juce::String (host.getNumSteps()) + " plugins" : host.getTitle() + (loaded ? "" : " (not loaded)"),
+                        juce::dontSendNotification);
+    bypassButton.setVisible (loaded);
+    updateSteps();
 
     results.show (state.items);
     resized();
     repaint();
+}
+
+void WrapperEditor::updateSteps()
+{
+    const auto& host = wrapper.host;
+    const auto shown = host.getNumSteps() > 1 && showsPlugin();
+    stepMenu.setVisible (shown);
+    stepBypassButton.setVisible (shown);
+    if (! shown)
+        return;
+
+    stepMenu.clear (juce::dontSendNotification);
+    for (int i = 0; i < host.getNumSteps(); ++i)
+    {
+        const auto isLoaded = host.getPlugin (i) != nullptr;
+        stepMenu.addItem (juce::String (i + 1) + ". " + host.getTitle (i) + (! isLoaded ? " (not loaded)" : host.isBypassed (i) ? " (skipped)" : ""), i + 1);
+        stepMenu.setItemEnabled (i + 1, isLoaded);
+    }
+    stepMenu.setSelectedId (wrapper.step + 1, juce::dontSendNotification);
+    stepBypassButton.setToggleState (host.isBypassed (wrapper.step), juce::dontSendNotification);
 }
 
 void WrapperEditor::paint (juce::Graphics& g)
@@ -223,7 +310,7 @@ void WrapperEditor::paint (juce::Graphics& g)
     if (viewButton.isVisible())
     {
         g.setColour (card);
-        g.fillRect (getLocalBounds().removeFromTop (barHeight));
+        g.fillRect (getLocalBounds().removeFromTop (stepMenu.isVisible() ? 2 * barHeight : barHeight));
     }
 }
 
@@ -236,6 +323,12 @@ void WrapperEditor::resized()
         viewButton.setBounds (bar.removeFromLeft (96));
         bypassButton.setBounds (bar.removeFromRight (84));
         pluginName.setBounds (bar);
+    }
+    if (stepMenu.isVisible())
+    {
+        auto bar = area.removeFromTop (barHeight).reduced (6, 4);
+        stepBypassButton.setBounds (bar.removeFromRight (96));
+        stepMenu.setBounds (bar);
     }
 
     if (pluginWindow != nullptr)
@@ -260,11 +353,19 @@ void WrapperEditor::resized()
     auto line = area.removeFromTop (34);
     if (openButton.isVisible())
         openButton.setBounds (line.removeFromRight (150).reduced (0, 3));
+    if (chainButton.isVisible())
+        chainButton.setBounds (line.removeFromRight (96).reduced (0, 3));
     if (replaceButton.isVisible())
     {
-        keepButton.setBounds (line.removeFromRight (70).reduced (0, 3));
-        line.removeFromRight (6);
-        replaceButton.setBounds (line.removeFromRight (76).reduced (0, 3));
+        // Under the question, which needs the whole width.
+        auto buttons = area.removeFromTop (28);
+        for (auto [button, width] : { std::pair (&keepButton, 70), std::pair (&replaceAllButton, 112), std::pair (&replaceButton, 76) })
+        {
+            if (! button->isVisible())
+                continue;
+            button->setBounds (buttons.removeFromRight (width));
+            buttons.removeFromRight (6);
+        }
     }
     status.setBounds (line);
     area.removeFromTop (6);

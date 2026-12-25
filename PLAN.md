@@ -58,7 +58,8 @@ REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plu
 - License: JUCE 9 under the AGPLv3, so a built wrapper is AGPLv3 and its source must be offered. The app has no JUCE code and stays Apache 2.0. JUCE 9.0.7 can't build CLAP by itself, so step 4 needs an add-on
 - Step 1 is done: an AU/VST3 effect that asks the app and shows the answer, over a Unix socket. Checked by hand in REAPER and Logic (REAPER took the space bar until the question field became a native one). Not checked by hand: the Open PluginFinder button
 - Step 2 is built: double-click a result to load it (AU or VST3 effects) in the same slot, saved with the project. 128 automation slots map to the plugin's first automatable parameters; replacing a plugin asks first. `make wrapper-host-check` passes for Pro-Q 4, soothe3, Scheps Omni Channel 2, UAD and UADx LA-2, Ozone 12 Vintage Compressor and an Apple unit. Loading, automation, saving and reopening, and replacing while audio plays are checked by hand. Not checked by hand: saving settings of a Waves plugin
-- Known limits of step 2: a hosted plugin that crashes or hangs takes its host with it; sidechain inputs get silence (step 3)
+- Step 3 is done: "Load chain" (or ⇧↩) loads an Ask chain in signal order, leaving out and naming what doesn't load. A menu picks which step's window shows, each step can be skipped or replaced, and the 128 slots are shared among the steps. The track's sidechain reaches every plugin that takes one, delayed to stay in time. `make wrapper-chain-check` tests this with its own plugins, and `auval` passes. Chains, ⇧↩, automation, reopening a project and a sidechain are checked by hand
+- Known limits: a hosted plugin that crashes or hangs takes its host with it; steps can't be added, removed or reordered, only loaded together, replaced or skipped
 
 ## M7: Polish and release
 - History, favorites, alternatives; recommendation evals with a fixture inventory
