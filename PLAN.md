@@ -61,6 +61,7 @@ REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plu
 - Known limits: a hosted plugin that crashes or hangs takes its host with it; steps can't be added, removed or reordered, only loaded together, replaced or skipped
 
 ## M7: Polish and release
+- The panel opens in Ask (a setting can change it back to Search), lists plugins by name while you type, and its shortcut labels can be clicked: built
 - History, favorites, alternatives; recommendation evals with a fixture inventory
 - Notarized build; sandbox / App Store decision
 

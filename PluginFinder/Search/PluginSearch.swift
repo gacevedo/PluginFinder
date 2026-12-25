@@ -46,21 +46,42 @@ nonisolated enum PluginSearch {
             .map(\.plugin)
     }
 
-    /// Score for a single lowercased query word against one plugin; 0 means no match.
-    static func score(_ token: String, _ plugin: Plugin) -> Int {
+    /// Plugins the text names, for Ask while the user types: every word must be in the name or the
+    /// vendor, and at least one in the name. "warm" is a character, so it only finds plugins called that.
+    static func nameMatches(for query: String, in plugins: [Plugin], limit: Int = 5) -> [Plugin] {
+        let tokens = fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
+        guard query.matchKey.count >= 2 else { return [] } // one letter matches half the library
+        let named = plugins.filter { plugin in
+            var inName = false
+            for token in tokens {
+                if nameScore(token, plugin) > 0 { inName = true }
+                else if vendorScore(token, plugin) == 0 { return false }
+            }
+            return inName
+        }
+        return results(for: query, in: named, limit: limit)
+    }
+
+    private static func nameScore(_ token: String, _ plugin: Plugin) -> Int {
         let name = fold(plugin.name)
         let words = name.split { !$0.isLetter && !$0.isNumber }.map(String.init)
         let tokenKey = token.matchKey
+        if name.hasPrefix(token) { return 100 }
+        if words.contains(where: { $0.hasPrefix(token) }) { return 60 }
+        return !tokenKey.isEmpty && plugin.name.matchKey.contains(tokenKey) ? 30 : 0 // "proq" ~ "Pro-Q"
+    }
 
-        var best = 0
-        if name.hasPrefix(token) { best = max(best, 100) }
-        if words.contains(where: { $0.hasPrefix(token) }) { best = max(best, 60) }
-        if !tokenKey.isEmpty, plugin.name.matchKey.contains(tokenKey) { best = max(best, 30) } // "proq" ~ "Pro-Q"
+    private static func vendorScore(_ token: String, _ plugin: Plugin) -> Int {
+        guard let vendor = plugin.vendor.map(fold) else { return 0 }
+        let tokenKey = token.matchKey
+        if vendor.hasPrefix(token) { return 20 }
+        return !tokenKey.isEmpty && vendor.matchKey.contains(tokenKey) ? 10 : 0
+    }
 
-        if let vendor = plugin.vendor.map(fold) {
-            if vendor.hasPrefix(token) { best = max(best, 20) }
-            else if !tokenKey.isEmpty, vendor.matchKey.contains(tokenKey) { best = max(best, 10) }
-        }
+    /// Score for a single lowercased query word against one plugin; 0 means no match.
+    static func score(_ token: String, _ plugin: Plugin) -> Int {
+        let tokenKey = token.matchKey
+        var best = max(nameScore(token, plugin), vendorScore(token, plugin))
         if plugin.categories.contains(where: { $0.searchTerms.contains { $0.hasPrefix(token) } }) { best = max(best, 15) }
         if plugin.character.contains(where: { $0.searchTerms.contains { $0.hasPrefix(token) } }) { best = max(best, 12) }
         if plugin.emulates.contains(where: { hardware in

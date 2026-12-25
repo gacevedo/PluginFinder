@@ -4,17 +4,18 @@ import SwiftUI
 /// State shared between the panel window and its SwiftUI content.
 @Observable
 final class PanelState {
-    enum Mode { case search, ask }
     enum Insertion: Equatable {
         case idle
         case running(String)
         case failed(String)
     }
 
-    var mode = Mode.search
+    var mode = PanelMode.standard
     var query = ""
     var filter = PluginFilter()
     var selection = 0
+    /// The name match chosen while typing in Ask. Nothing is chosen until ↓, so ↩ asks.
+    var selectedMatch: Plugin.ID?
     let ask: AskModel
 
     /// Puts a plugin on the DAW's selected tracks; nil when the panel isn't over a DAW that can.
@@ -24,6 +25,31 @@ final class PanelState {
     @ObservationIgnored private var insertionID = 0
 
     init(ask: AskModel = AskModel()) { self.ask = ask }
+
+    /// True when the text in the field isn't the question the Ask results answer.
+    var isNewQuestion: Bool {
+        query.trimmingCharacters(in: .whitespacesAndNewlines) != ask.question
+    }
+
+    /// Plugins the text names, listed in Ask while the user types so that a plugin they can name
+    /// needs no question.
+    func nameMatches(in plugins: [Plugin]) -> [Plugin] {
+        guard mode == .ask, !ask.isRunning, isNewQuestion else { return [] }
+        return PluginSearch.nameMatches(for: query, in: plugins)
+    }
+
+    /// ↓ goes into the matches; ↑ from the first one goes back to the question.
+    func moveMatch(_ delta: Int, in matches: [Plugin]) {
+        let current = matches.firstIndex { $0.id == selectedMatch } ?? -1
+        let next = min(max(current + delta, -1), matches.count - 1)
+        selectedMatch = matches.indices.contains(next) ? matches[next].id : nil
+    }
+
+    func toggleMode() {
+        mode = mode == .search ? .ask : .search
+        selection = 0
+        selectedMatch = nil
+    }
 
     /// True when ↩ inserts the plugin; otherwise it copies the name.
     func canInsert(_ plugin: Plugin) -> Bool {
@@ -69,6 +95,7 @@ final class PanelState {
     /// them until ↩, since a new answer takes several seconds.
     func queryChanged() {
         selection = 0
+        selectedMatch = nil
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { ask.reset() }
     }
 
@@ -95,11 +122,12 @@ final class PanelController {
     }
 
     func show() {
-        state.mode = .search
+        state.mode = .opening()
         state.query = ""
         state.filter = PluginFilter()
         state.ask.reset()
         state.selection = 0
+        state.selectedMatch = nil
         state.resetInsertion()
         // The panel doesn't activate PluginFinder, so the app in front is the one the user came from.
         let reaper = ReaperBridge(app: NSWorkspace.shared.frontmostApplication)

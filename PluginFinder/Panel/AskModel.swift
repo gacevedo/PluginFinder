@@ -12,8 +12,10 @@ nonisolated enum AskSettings {
         UserDefaults.standard.object(forKey: notInstalledKey) as? Bool ?? true
     }
 
-    static var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+    static var isEnabled: Bool { isEnabled(in: .standard) }
+
+    static func isEnabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool ?? true
     }
 }
 

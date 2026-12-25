@@ -25,6 +25,17 @@ struct PluginSearchTests {
         #expect(results == ["Pro-C 2", "Pro-Q 3"])
     }
 
+    @Test func nameMatchesNeedTheName() {
+        func names(_ query: String) -> [String] { PluginSearch.nameMatches(for: query, in: library).map(\.name) }
+        #expect(names("proq") == ["Pro-Q 3"])
+        #expect(names("fabfilter pro") == ["Pro-C 2", "Pro-Q 3"])
+        #expect(names("fabfilter").isEmpty)
+        #expect(names("dynamics").isEmpty)
+        #expect(names("pro for vocals").isEmpty)
+        #expect(names("p").isEmpty)
+        #expect(names(" ").isEmpty)
+    }
+
     @Test func ignoresPunctuationAndCase() {
         #expect(PluginSearch.results(for: "proq", in: library).map(\.name) == ["Pro-Q 3"])
         #expect(PluginSearch.results(for: "Pro-Q", in: library).map(\.name) == ["Pro-Q 3"])

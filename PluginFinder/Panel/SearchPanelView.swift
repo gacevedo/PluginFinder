@@ -6,17 +6,16 @@ struct SearchPanelView: View {
     @Bindable var state: PanelState
     let close: () -> Void
 
+    /// Plugins named by the text in Ask, before it is asked.
+    private var matches: [Plugin] { state.nameMatches(in: store.plugins) }
+
     private var results: [Plugin] {
         PluginSearch.results(for: state.query, in: store.plugins, filter: state.filter, limit: .max)
     }
 
-    /// What the arrow keys and return act on in the current mode.
-    private var items: [Plugin] {
-        state.mode == .search ? results : state.ask.plugins
-    }
-
     var body: some View {
         let results = results
+        let matches = matches
         VStack(spacing: 0) {
             searchField(results)
             if state.mode == .search {
@@ -25,17 +24,19 @@ struct SearchPanelView: View {
                 resultList(results)
             } else {
                 Divider()
-                AskResultsView(ask: state.ask, selection: $state.selection, choose: choose,
+                AskResultsView(ask: state.ask, nameMatches: matches, selection: $state.selection,
+                               selectedMatch: $state.selectedMatch, askExample: askExample, choose: choose,
                                insertChain: state.insertableChain.map { chain in { insert(chain) } })
             }
             insertionStatus
             Divider()
-            footer(results)
+            footer(results, matches)
         }
         .frame(minWidth: 480, minHeight: 280)
         .background(.regularMaterial)
         .onChange(of: state.query) { state.queryChanged() }
         .onChange(of: state.selection) { state.clearInsertionFailure() }
+        .onChange(of: state.selectedMatch) { state.clearInsertionFailure() }
         .onChange(of: state.filter) { state.selection = 0 }
         .onChange(of: store.plugins) { state.selection = min(state.selection, max(results.count - 1, 0)) }
         .onExitCommand { state.handleEscape(close: close) }
@@ -54,7 +55,11 @@ struct SearchPanelView: View {
                 .font(.title2)
                 .onKeyPress(.downArrow) { move(1, in: results) }
                 .onKeyPress(.upArrow) { move(-1, in: results) }
-                .onKeyPress(.tab) { toggleMode() }
+                .onKeyPress(.tab) {
+                    guard AskSettings.isEnabled else { return .ignored }
+                    state.toggleMode()
+                    return .handled
+                }
                 .onKeyPress(keys: [.return]) { press in
                     handleReturn(press.modifiers, in: results)
                 }
@@ -152,8 +157,10 @@ struct SearchPanelView: View {
         }
     }
 
-    private func footer(_ results: [Plugin]) -> some View {
-        HStack(spacing: 14) {
+    /// The shortcuts that work right now. Each one can also be clicked.
+    private func footer(_ results: [Plugin], _ matches: [Plugin]) -> some View {
+        let plugin = selected(in: results)
+        return HStack(spacing: 14) {
             if state.mode == .search {
                 Text(state.query.isEmpty && state.filter.isEmpty
                      ? "\(store.plugins.count) plugins"
@@ -163,22 +170,27 @@ struct SearchPanelView: View {
             }
             Spacer()
             if AskSettings.isEnabled {
-                KeyHint(key: "⇥", label: state.mode == .search ? "Ask" : "Search")
+                KeyHint(key: "⇥", label: state.mode == .search ? "Ask" : "Search") { state.toggleMode() }
             }
-            if state.mode == .ask, state.ask.plugins.isEmpty || isNewQuestion {
-                KeyHint(key: "↩", label: "Ask")
-            } else {
-                if let plugin = selected(in: results), state.canInsert(plugin) {
-                    KeyHint(key: "↩", label: "Insert on track")
-                    KeyHint(key: "⌥↩", label: "Copy name")
+            if !matches.isEmpty, plugin == nil {
+                KeyHint(key: "↓", label: "Select") { state.moveMatch(1, in: matches) }
+            }
+            if state.mode == .ask, plugin == nil || (matches.isEmpty && state.isNewQuestion) {
+                KeyHint(key: "↩", label: "Ask", action: pressReturn)
+            } else if let plugin {
+                if state.canInsert(plugin) {
+                    KeyHint(key: "↩", label: "Insert on track", action: pressReturn)
+                    KeyHint(key: "⌥↩", label: "Copy name") { copyName(plugin) }
                 } else {
-                    KeyHint(key: "↩", label: "Copy name")
+                    KeyHint(key: "↩", label: "Copy name", action: pressReturn)
                 }
-                if selected(in: results)?.isInstalled ?? true {
-                    KeyHint(key: "⌘↩", label: "Show in Finder")
+                if plugin.revealURL != nil {
+                    KeyHint(key: "⌘↩", label: "Show in Finder") { reveal(plugin) }
                 }
+            } else if queryIsQuestion, !store.plugins.isEmpty {
+                KeyHint(key: "↩", label: "Ask", action: pressReturn) // Search found nothing, so ↩ asks
             }
-            KeyHint(key: "esc", label: state.ask.isRunning ? "Stop" : "Close")
+            KeyHint(key: "esc", label: state.ask.isRunning ? "Stop" : "Close") { state.handleEscape(close: close) }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -193,33 +205,32 @@ struct SearchPanelView: View {
 
     // MARK: - Actions
 
+    /// What ↩ acts on: in Ask, a name match only once it is chosen.
     private func selected(in results: [Plugin]) -> Plugin? {
-        let items = state.mode == .search ? results : items
+        let matches = matches
+        if !matches.isEmpty { return matches.first { $0.id == state.selectedMatch } }
+        let items = state.mode == .search ? results : state.ask.plugins
         return items.indices.contains(state.selection) ? items[state.selection] : nil
     }
 
     private func move(_ delta: Int, in results: [Plugin]) -> KeyPress.Result {
-        let items = state.mode == .search ? results : items
+        let matches = matches
+        if !matches.isEmpty {
+            state.moveMatch(delta, in: matches)
+            return .handled
+        }
+        let items = state.mode == .search ? results : state.ask.plugins
         guard !items.isEmpty else { return .handled }
         state.selection = min(max(state.selection + delta, 0), items.count - 1)
         return .handled
     }
 
-    /// True when the text in the field isn't the question the Ask results answer.
-    private var isNewQuestion: Bool {
-        state.query.trimmingCharacters(in: .whitespacesAndNewlines) != state.ask.question
-    }
-
-    private func toggleMode() -> KeyPress.Result {
-        guard AskSettings.isEnabled else { return .ignored }
-        state.mode = state.mode == .search ? .ask : .search
-        state.selection = 0
-        return .handled
-    }
+    /// The ↩ label in the footer.
+    private func pressReturn() { _ = handleReturn([], in: results) }
 
     /// Return inserts the selected plugin in REAPER or copies its name (⌥ always copies, ⌘ shows it in
     /// Finder, ⇧ inserts the whole chain). In Ask mode it sends a new
-    /// question; in search mode, a question with no matches is sent to Ask mode.
+    /// question, unless a name match is chosen; in search mode, a question with no matches is sent to Ask mode.
     private func handleReturn(_ modifiers: EventModifiers, in results: [Plugin]) -> KeyPress.Result {
         switch state.mode {
         case .search:
@@ -229,7 +240,8 @@ struct SearchPanelView: View {
                 return .handled
             }
         case .ask:
-            if isNewQuestion || state.ask.phase == .idle {
+            let choseMatch = !matches.isEmpty && selected(in: results) != nil
+            if !choseMatch, state.isNewQuestion || state.ask.phase == .idle {
                 sendQuestion()
                 return .handled
             }
@@ -250,6 +262,11 @@ struct SearchPanelView: View {
     private func sendQuestion() {
         state.selection = 0
         state.ask.ask(state.query, plugins: store.plugins)
+    }
+
+    private func askExample(_ question: String) {
+        state.query = question
+        sendQuestion()
     }
 
     private func choose(_ plugin: Plugin) {
@@ -359,18 +376,29 @@ struct FormatBadge: View {
     }
 }
 
+/// A shortcut and what it does; clicking it does the same.
 struct KeyHint: View {
     let key: String
     let label: String
+    let action: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(key)
-                .font(.caption.monospaced())
-                .padding(.horizontal, 4)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
-            Text(label)
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(key)
+                    .font(.caption.monospaced())
+                    .padding(.horizontal, 4)
+                    .background(.quaternary, in: RoundedRectangle(cornerRadius: 3))
+                Text(label)
+            }
+            .foregroundStyle(isHovered ? .primary : .secondary)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .focusable(false) // the text field keeps the keyboard
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(label)
     }
 }
 

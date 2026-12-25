@@ -24,6 +24,7 @@ private struct GeneralSettingsView: View {
     let launchAtLogin: LaunchAtLogin
     @AppStorage(AskSettings.enabledKey) private var askEnabled = true
     @AppStorage(AskSettings.notInstalledKey) private var suggestsNotInstalled = true
+    @AppStorage(PanelMode.defaultsKey) private var panelMode = PanelMode.standard
     @AppStorage(InsertFormat.defaultsKey) private var insertFormat = InsertFormat.standard
     @State private var askAvailability = AskAvailability.available
 
@@ -51,7 +52,7 @@ private struct GeneralSettingsView: View {
             }
 
             Section {
-                Picker("Search shortcut", selection: $hotKeys.choice) {
+                Picker("Panel shortcut", selection: $hotKeys.choice) {
                     ForEach(HotKeyChoice.allCases) { Text($0.symbol).tag($0) }
                 }
                 if hotKeys.isRegistered {
@@ -78,7 +79,14 @@ private struct GeneralSettingsView: View {
             }
 
             Section {
-                Toggle("Ask in plain language (⇥ in the panel)", isOn: $askEnabled)
+                Toggle("Ask in plain language", isOn: $askEnabled)
+                Picker("Open panel in", selection: Binding(
+                    get: { askEnabled ? panelMode : .search },
+                    set: { panelMode = $0 }
+                )) {
+                    ForEach(PanelMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .disabled(!askEnabled)
                 Toggle("Also suggest plugins I don't have", isOn: $suggestsNotInstalled)
                     .disabled(!askEnabled)
                 switch askAvailability {

@@ -12,13 +12,16 @@ A macOS menu-bar app that helps you find the right audio plugin for a problem or
 Press **⌥Space** in any app (your DAW included) to open a floating panel. You can pick a different
 shortcut in Settings.
 
-- Search by name, vendor, category or character, or narrow the list with the category and
-  character filters
-- Press **⇥** to switch between Search and Ask
+- The panel opens in Ask: describe what you need and press **↩**
+- If you type a plugin's name instead, your matching plugins show as you type: press **↓** to select one
+- Press **⇥** to switch to Search, which lists everything and finds plugins by name, vendor, category
+  or character, with category and character filters
+- To open the panel in Search, change **Open panel in** in Settings
+- The shortcuts at the bottom of the panel can also be clicked
 
 | Key | Action |
 | --- | --- |
-| **↩** | Over REAPER: insert the plugin on the selected tracks. Elsewhere: copy its name, ready to paste into your DAW's plugin search. (In Ask, sends a new question first) |
+| **↩** | Over REAPER: insert the plugin on the selected tracks. Elsewhere: copy its name, ready to paste into your DAW's plugin search. (In Ask, sends a new question first, unless you selected a plugin with **↓**) |
 | **⇧↩** | Over REAPER, when Ask answers with a chain: insert all its plugins in order |
 | **⌥↩** | Copy the plugin name |
 | **⌘↩** | Show the plugin in Finder |

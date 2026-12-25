@@ -3,17 +3,64 @@ import SwiftUI
 /// Ask mode's result area: the model's ranked plugins, or keyword matches when the model is unavailable.
 struct AskResultsView: View {
     let ask: AskModel
+    /// Plugins the text in the field names, shown instead of the answer until it is asked.
+    let nameMatches: [Plugin]
     @Binding var selection: Int
+    @Binding var selectedMatch: Plugin.ID?
+    /// Sends one of the example questions.
+    let askExample: (String) -> Void
     /// Double click: insert or copy the name, like ↩.
     let choose: (Plugin) -> Void
     /// Inserts the whole chain; nil when it can't be.
     let insertChain: (() -> Void)?
 
+    private static let examples = ["vocal chain", "fix a muddy vocal", "tame harsh cymbals", "wide chorus for guitar"]
+
     var body: some View {
+        if nameMatches.isEmpty { answer } else { matchList }
+    }
+
+    private var matchList: some View {
+        ScrollView {
+            VStack(spacing: 4) {
+                Text("Your plugins with this name")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.top, 4)
+                ForEach(nameMatches) { plugin in
+                    PluginRow(plugin: plugin, isSelected: plugin.id == selectedMatch)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { choose(plugin) }
+                        .onTapGesture { selectedMatch = plugin.id }
+                }
+            }
+            .padding(6)
+        }
+    }
+
+    private var welcome: some View {
+        ContentUnavailableView {
+            Label("Ask in plain language", systemImage: "sparkles")
+        } description: {
+            Text("Describe a problem or a goal, then press ↩. Or try one of these:")
+        } actions: {
+            VStack(spacing: 8) {
+                ForEach(Self.examples, id: \.self) { example in
+                    Button("“\(example)”") { askExample(example) }
+                        .buttonStyle(.link)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private var answer: some View {
         switch ask.phase {
         case .idle:
-            message("Ask in plain language", "sparkles",
-                    "Describe a problem or a goal, such as “compress vocal with vintage color” or “tame harsh cymbals”, then press ↩.")
+            welcome
         case .failed(let reason) where reason == AskEngine.unclear || reason == AskChain.unclear:
             message("Not sure what you need", "questionmark.bubble", reason)
         case .failed(let reason) where ask.suggestions.isEmpty:
@@ -70,8 +117,7 @@ struct AskResultsView: View {
                             Text("\(chain.title), first to last")
                             Spacer()
                             if let insertChain {
-                                Button(action: insertChain) { KeyHint(key: "⇧↩", label: "Insert chain") }
-                                    .buttonStyle(.plain)
+                                KeyHint(key: "⇧↩", label: "Insert chain", action: insertChain)
                                     .help("Insert these plugins in this order on the selected tracks")
                             }
                         }

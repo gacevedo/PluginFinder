@@ -83,5 +83,7 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   projects: never change them, and give a replacement its predecessor's range. Audio Units often insist on a sidechain (four inputs), so size buffers by what the plugin has, not by the track.
   After changing it, run `make wrapper-chain-check` (chains, sidechain, saved projects) and `make wrapper-host-check` with a few plugins (`ID=aufx,Sth3,OekS`; `FORMAT=VST3 ID=<path>`).
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
-  shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected)
+  shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected).
+  The panel opens in Ask (`PanelMode`, a setting). While the user types there, plugins matching by name are listed but none is
+  selected until ↓, so ↩ always asks: never make ↩ guess between a name and a question.
 - `Settings/`: Settings window (⌘,) with tabs; launch at login via SMAppService

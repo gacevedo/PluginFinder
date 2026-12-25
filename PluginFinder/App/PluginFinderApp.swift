@@ -56,7 +56,7 @@ private struct MenuContent: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Search Plugins…  \(hotKeys.choice.symbol)") { panel.show() }
+        Button("Find a Plugin…  \(hotKeys.choice.symbol)") { panel.show() }
         if !hotKeys.isRegistered {
             Button("⚠︎ \(hotKeys.choice.symbol) couldn't be registered. Change…") { showSettings() }
         }
