@@ -7,7 +7,7 @@ ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report claude-report stop clean wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
+.PHONY: generate build test run coverage ask-report ask-eval claude-report stop clean wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -32,6 +32,10 @@ coverage: build
 ## ask-report: ask the on-device model fixed questions about this machine's plugins
 ask-report: build
 	$(APP)/Contents/MacOS/PluginFinder --ask-report $(DERIVED)/ask-report.md
+
+## ask-eval: grade the on-device model on questions with known good answers, about a made-up set of plugins
+ask-eval: build
+	$(APP)/Contents/MacOS/PluginFinder --ask-eval $(DERIVED)/ask-eval.md
 
 ## claude-report: ask Claude a few questions with the saved API key (costs a few cents, needs Keychain access)
 claude-report: build

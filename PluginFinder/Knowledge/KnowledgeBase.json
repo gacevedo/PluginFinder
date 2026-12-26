@@ -622,6 +622,7 @@
     { "words": ["space", "ambience", "ambient", "depth"], "category": "reverb" },
     { "words": ["wide", "wider", "widen", "narrow", "mono"], "category": "stereo" },
     { "words": ["noise", "hiss", "hum", "clicks", "crackle"], "category": "restoration" },
+    { "words": ["bleed", "spill"], "category": "gate" },
     { "words": ["attack", "snap", "sustain", "punch", "over-compressed", "overcompressed"], "category": "transient" },
     { "words": ["harmony", "harmonies"], "category": "pitch", "prefer": ["creative"] },
     { "words": ["low end"], "category": "eq", "prefer": ["dynamic"] },

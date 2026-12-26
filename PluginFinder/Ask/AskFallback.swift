@@ -18,7 +18,12 @@ nonisolated struct AskInterpretation: Hashable, Sendable {
 
     /// True when the question asks for a job this plugin is known for ("tame resonances" -> soothe).
     func asksFor(_ plugin: Plugin) -> Bool {
-        plugin.goodFor.contains { AskFallback.mentions($0, in: tokens) }
+        jobs(of: plugin) > 0
+    }
+
+    /// How many of the jobs this plugin is known for the question mentions.
+    func jobs(of plugin: Plugin) -> Int {
+        plugin.goodFor.count { AskFallback.mentions($0, in: tokens) }
     }
 
     var isEmpty: Bool { category == nil && character.isEmpty }
@@ -127,6 +132,7 @@ nonisolated enum AskFallback {
     static func tokens(_ text: String) -> [String] {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .replacing(/\bs[ -]sounds?\b|\besses\b/, with: "sibilance")
+            .replacing(/(^|\s)ess\b/, with: " sibilance") // not "de-ess"
             .split { !$0.isLetter && !$0.isNumber && $0 != "-" }
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "-")) }
             .filter { !$0.isEmpty }

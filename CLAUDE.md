@@ -25,6 +25,9 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   `build/claude-report.md` with its picks and starting settings. Every run is billed: ask first.
 - `make ask-report` asks the on-device model a fixed set of questions about this machine's plugins and
   writes `build/ask-report.md`. Compare it before and after changing the knowledge base or prompts.
+- `AskEval` holds questions with known good answers about a made-up set of plugins. `make test` grades the code's picks;
+  `make ask-eval` grades the on-device model and writes `build/ask-eval.md`. When one fails, fix the answer, not the
+  expectation, unless the expectation was wrong. Add a case for every bad answer you fix.
 - `make wrapper` builds the wrapper plugin (CMake, not in `project.yml`), `make wrapper-install` copies it to
   `~/Library/Audio/Plug-Ins`, and `make wrapper-check Q="vocal chain"` asks the running app with the plugin's code and
   draws its windows to `build/wrapper/window*.png` (without the native question field); with a chain it also clicks through the Chain view. UAD plugins can stop it with an alert of their own: `Q="fabfilter master chain"` avoids most. A question that needs a model is billed when Claude is in use; open the

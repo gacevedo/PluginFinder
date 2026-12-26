@@ -5,7 +5,7 @@ import SwiftUI
 enum Main {
     static func main() {
         #if DEBUG
-        if CoverageReport.runFromCommandLine() || AskReport.runFromCommandLine()
+        if CoverageReport.runFromCommandLine() || AskReport.runFromCommandLine() || AskEval.runFromCommandLine()
             || ClaudeReport.runFromCommandLine() { return }
         #endif
         PluginFinderApp.main()
