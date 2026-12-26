@@ -66,7 +66,12 @@ REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plu
 - Recommendation evals: built. 49 questions and 40 chains with known good answers, asked about a made-up studio and a nearly empty Mac (`AskEval`). `make test` grades the code's picks, `make ask-eval` the on-device model (146 of 147 answers pass; "transparent compressor" sometimes leads with a multiband). Claude isn't graded yet: every run is billed
 - History, favorites, alternatives: built. Ask lists the last questions and ↑ goes back through them (not those asked in the wrapper). ⌘D stars a plugin: favorites break ties in Search and Ask, and have a filter and a Library section. ⌘L, or "alternatives to Pro-Q 4" in Ask and in the wrapper, lists similar plugins, compared in code by kind, modeled hardware, jobs and character
 - Maybe: choose which controls get automation slots, by moving them in the plugin's window or from a searchable list (some plugins don't report moves reliably). Only if chains still run out of slots or the DAW's list feels too long
-- Distribution (decided December 2026): direct download, not the App Store, so no sandbox. Needs a Developer ID signed and notarized build, with the hardened runtime on
+- Distribution (decided December 2026): direct download, not the App Store, so no sandbox. Signed ad hoc for now, without an Apple Developer membership; Developer ID signing and notarization can come later
+  1. Hardened runtime in Release builds: built. It needs no entitlements. Checked with the Release build: scanning, the wrapper's socket and the on-device model; and, in a tool signed the same way, the Keychain and inserting in a separate REAPER
+  2. Install the wrapper from a button in Settings (optional): it ships inside the app, so their versions match. The copy must not keep the download's quarantine mark, or DAWs won't load it
+  3. A small note in the app suggests the wrapper when REAPER isn't installed. It can be dismissed, and doesn't show once the wrapper is installed
+  4. `make release` packages the app as a DMG, with install instructions in the README and the DMG: how to open an app that isn't notarized (System Settings › Privacy & Security › Open Anyway, or `xattr -dr com.apple.quarantine`). Try them on a downloaded copy
+  - Known cost of ad hoc signing: every update is a different app to macOS, so it may ask again for the saved Claude key
 
 ## After release: only if users ask
 - Wrapper as CLAP. JUCE 9.0.7 can't build CLAP by itself, so it needs an add-on

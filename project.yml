@@ -31,6 +31,15 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gabrielacevedo.pluginfinder
+      configs:
+        # Debug stays without it: ad hoc signatures have no team, so its debug library and tests couldn't load.
+        Release:
+          ENABLE_HARDENED_RUNTIME: YES
+          # Xcode leaves the hardened runtime out when signing ad hoc, unless codesign is asked for it.
+          OTHER_CODE_SIGN_FLAGS: "--options runtime"
+          # No get-task-allow, which would let other processes read the app's memory.
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          ARCHS: arm64
 
   PluginFinderTests:
     type: bundle.unit-test

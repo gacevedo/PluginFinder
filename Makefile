@@ -2,12 +2,13 @@ PROJECT := PluginFinder.xcodeproj
 SCHEME := PluginFinder
 DERIVED := build
 APP := $(DERIVED)/Build/Products/Debug/PluginFinder.app
+RELEASE_APP := $(DERIVED)/Build/Products/Release/PluginFinder.app
 WRAPPER := $(DERIVED)/wrapper
 ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report ask-eval claude-report stop clean wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
+.PHONY: generate build test run coverage ask-report ask-eval claude-report stop clean release-build wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -16,6 +17,13 @@ generate:
 ## build: build the Debug app
 build: generate
 	$(XCODEBUILD) build
+
+## release-build: build the Release app, with the hardened runtime, and check its signature
+release-build: generate
+	$(XCODEBUILD) -configuration Release build
+	codesign --verify --strict --deep $(RELEASE_APP)
+	codesign -dv $(RELEASE_APP) 2>&1 | grep -q 'flags=.*runtime' || { echo "The hardened runtime is off"; exit 1; }
+	! codesign -d --entitlements - $(RELEASE_APP) 2>/dev/null | grep -q get-task-allow
 
 ## test: run the unit tests
 test: generate

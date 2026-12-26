@@ -11,14 +11,16 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   the key stored in Keychain.
 - Formats: AU, VST3, CLAP, AAX. Bundle metadata is read from Info.plist and VST3 moduleinfo.json;
   plugin binaries are never loaded during scanning.
-- Distribution is a direct download, not the App Store, so no sandbox. For now the hardened runtime is off and signing is
-  ad hoc; the release build needs Developer ID signing, the hardened runtime and notarization (M7).
+- Distribution is a direct download, not the App Store, so no sandbox. Signing is ad hoc: there is no
+  Apple Developer membership, so no notarization. Release builds have the hardened runtime; Debug builds can't (their
+  debug library has no team to match).
 
 ## Build
 - The Xcode project is generated: edit `project.yml`, then run `xcodegen generate`. Never edit or
   commit `PluginFinder.xcodeproj`.
 - `make test` runs the tests; `make run` builds, quits any running copy and launches the app.
   Both regenerate the project first. Underlying test command: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
+- `make release-build` builds the Release app and checks that it has the hardened runtime and no debug entitlement.
 - `make coverage` scans this machine and writes `build/coverage.md`: every plugin, where its category
   came from, and which have no knowledge-base entry (Debug builds only).
 - `make claude-report` asks Claude a few fixed questions with the key saved in the Keychain and writes
