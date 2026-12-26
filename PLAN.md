@@ -68,9 +68,9 @@ REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plu
 - Maybe: choose which controls get automation slots, by moving them in the plugin's window or from a searchable list (some plugins don't report moves reliably). Only if chains still run out of slots or the DAW's list feels too long
 - Distribution (decided December 2026): direct download, not the App Store, so no sandbox. Signed ad hoc for now, without an Apple Developer membership; Developer ID signing and notarization can come later
   1. Hardened runtime in Release builds: built. It needs no entitlements. Checked with the Release build: scanning, the wrapper's socket and the on-device model; and, in a tool signed the same way, the Keychain and inserting in a separate REAPER
-  2. Install the wrapper from a button in Settings (optional): it ships inside the app, so their versions match. The copy must not keep the download's quarantine mark, or DAWs won't load it
+  2. Install the wrapper from Settings › DAW Plugin (optional): built. It ships inside the app, so their versions match; the tab also updates and removes it. The copy loses the download's quarantine mark. Checked with a build marked as downloaded, installed to a scratch folder and loaded with `WrapperCheck`; not yet by hand in a DAW
   3. A small note in the app suggests the wrapper when REAPER isn't installed. It can be dismissed, and doesn't show once the wrapper is installed
-  4. `make release` packages the app as a DMG, with install instructions in the README and the DMG: how to open an app that isn't notarized (System Settings › Privacy & Security › Open Anyway, or `xattr -dr com.apple.quarantine`). Try them on a downloaded copy
+  4. `make release` packages the app as a DMG, with install instructions in the README and the DMG: how to open an app that isn't notarized (System Settings › Privacy & Security › Open Anyway, or `xattr -dr com.apple.quarantine`). Try them on a downloaded copy. The wrapper is AGPLv3: the DMG needs its license text, and its exact source must be available to everyone who gets it
   - Known cost of ad hoc signing: every update is a different app to macOS, so it may ask again for the saved Claude key
 
 ## After release: only if users ask

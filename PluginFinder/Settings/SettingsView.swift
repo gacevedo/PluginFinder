@@ -14,6 +14,9 @@ struct SettingsView: View {
             Tab("Cloud", systemImage: "cloud") {
                 CloudSettingsView()
             }
+            Tab("DAW Plugin", systemImage: "puzzlepiece.extension") {
+                WrapperSettingsView()
+            }
         }
         .frame(width: 460)
     }

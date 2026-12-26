@@ -18,8 +18,8 @@ generate:
 build: generate
 	$(XCODEBUILD) build
 
-## release-build: build the Release app, with the hardened runtime, and check its signature
-release-build: generate
+## release-build: build the Release app, with the hardened runtime and the wrapper plugin inside, and check its signature
+release-build: generate wrapper
 	$(XCODEBUILD) -configuration Release build
 	codesign --verify --strict --deep $(RELEASE_APP)
 	codesign -dv $(RELEASE_APP) 2>&1 | grep -q 'flags=.*runtime' || { echo "The hardened runtime is off"; exit 1; }

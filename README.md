@@ -93,7 +93,8 @@ make run    # build, quit any running copy and launch the app
 make test   # run the tests
 ```
 
-To ask from inside a DAW, build the plugin too: `make wrapper-install` (needs `brew install cmake`). It is an
+To ask from inside a DAW, build the plugin too: `make wrapper-install` (needs `brew install cmake`). An app
+built after `make wrapper` can also install, update and remove it in **Settings › DAW Plugin**. It is an
 early version: double-click a result to load that plugin in the same slot, or load a whole chain. See [Wrapper/README.md](Wrapper/README.md), also for its license.
 
 The Xcode project is generated from `project.yml`. To work in Xcode, run `make generate`, then open

@@ -20,7 +20,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   commit `PluginFinder.xcodeproj`.
 - `make test` runs the tests; `make run` builds, quits any running copy and launches the app.
   Both regenerate the project first. Underlying test command: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
-- `make release-build` builds the Release app and checks that it has the hardened runtime and no debug entitlement.
+- `make release-build` builds the Release app and checks that it has the hardened runtime and no debug entitlement. It
+  builds the wrapper plugin first and puts it inside the app; Debug builds include it once `make wrapper` has run.
 - `make coverage` scans this machine and writes `build/coverage.md`: every plugin, where its category
   came from, and which have no knowledge-base entry (Debug builds only).
 - `make claude-report` asks Claude a few fixed questions with the key saved in the Keychain and writes
@@ -83,6 +84,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 - `Wrapper/` (in the app): `WrapperServer` answers wrapper plugins over a Unix socket in Application Support, one
   `AskModel` per connection, one JSON object per line (`WrapperMessage`). A breaking change to the messages needs a new
   `WrapperProtocol.version` and the same change in the plugin. Scans leave the wrapper out by its name and vendor.
+  `WrapperInstaller` (Settings › DAW Plugin) copies the wrapper from the app's `PlugIns` folder to the user's plug-in folders and
+  clears its quarantine mark. It only touches bundles with the wrapper's identifier.
 - `Wrapper/` (top level): the JUCE plugin. `AppConnection` is its end of the socket, on its own thread and only once a
   window opens, since hosts create plugins just to scan them. Text fields must be native (`QuestionField`): REAPER
   takes the space bar from a JUCE `TextEditor`. It also takes ⌘ shortcuts before any view sees them (⌘X cuts the plugin), so
