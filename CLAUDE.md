@@ -24,6 +24,7 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   builds the wrapper plugin first and puts it inside the app; Debug builds include it once `make wrapper` has run.
 - `make dmg` packages that build as `build/PluginFinder-<version>.dmg`. `make release` does the same, but stops unless the tree is
   clean and the version's tag (`v0.1.0`) is on GitHub at this commit: the wrapper is AGPLv3, so its exact source must be public.
+  `make reset-install` moves the installed app, wrapper, data and settings to a backup, to test a download as a new user; it keeps the Claude key.
   `Release/` has the scripts and the DMG's instructions; keep those the same as the README's.
 - `make coverage` scans this machine and writes `build/coverage.md`: every plugin, where its category
   came from, and which have no knowledge-base entry (Debug builds only).
