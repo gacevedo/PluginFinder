@@ -3,6 +3,8 @@ import SwiftUI
 /// Ask mode's result area: the model's ranked plugins, or keyword matches when the model is unavailable.
 struct AskResultsView: View {
     let ask: AskModel
+    let history: AskHistory
+    let favorites: Set<Plugin.ID>
     /// Plugins the text in the field names, shown instead of the answer until it is asked.
     let nameMatches: [Plugin]
     @Binding var selection: Int
@@ -11,6 +13,7 @@ struct AskResultsView: View {
     let askExample: (String) -> Void
     /// Double click: insert or copy the name, like ↩.
     let choose: (Plugin) -> Void
+    let actions: PluginRow.Actions
     /// Inserts the whole chain; nil when it can't be.
     let insertChain: (() -> Void)?
 
@@ -30,7 +33,8 @@ struct AskResultsView: View {
                     .padding(.horizontal, 10)
                     .padding(.top, 4)
                 ForEach(nameMatches) { plugin in
-                    PluginRow(plugin: plugin, isSelected: plugin.id == selectedMatch)
+                    PluginRow(plugin: plugin, isSelected: plugin.id == selectedMatch, isFavorite: favorites.contains(plugin.id),
+                              actions: actions)
                         .contentShape(Rectangle())
                         .onTapGesture(count: 2) { choose(plugin) }
                         .onTapGesture { selectedMatch = plugin.id }
@@ -44,12 +48,21 @@ struct AskResultsView: View {
         ContentUnavailableView {
             Label("Ask in plain language", systemImage: "sparkles")
         } description: {
-            Text("Describe a problem or a goal and press ↩, or type a plugin's name to find it. Try one of these:")
+            Text("Describe a problem or a goal and press ↩, or type a plugin's name to find it. " + (history.questions.isEmpty ? "Try one of these:" : "You asked before:"))
         } actions: {
             VStack(spacing: 8) {
-                ForEach(Self.examples, id: \.self) { example in
-                    Button("“\(example)”") { askExample(example) }
+                ForEach(history.questions.isEmpty ? Self.examples : Array(history.questions.prefix(Self.examples.count)), id: \.self) { question in
+                    Button("“\(question)”") { askExample(question) }
                         .buttonStyle(.link)
+                        .lineLimit(1)
+                }
+                if !history.questions.isEmpty {
+                    Button("Clear History") { history.clear() }
+                        .buttonStyle(.plain)
+                        .focusable(false)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 4)
                 }
             }
         }
@@ -87,6 +100,8 @@ struct AskResultsView: View {
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .done where ask.plugins.isEmpty && ask.alternatives != nil:
+            message("No alternatives found", "puzzlepiece.extension", "Nothing else you have does the same job.")
         case .done where ask.plugins.isEmpty:
             message("Nothing installed fits", "puzzlepiece.extension",
                     "Try describing the sound differently, or search by name with ⇥.")
@@ -126,6 +141,14 @@ struct AskResultsView: View {
                             .padding(.horizontal, 10)
                             .padding(.top, 4)
                     }
+                    if let alternatives = ask.alternatives {
+                        Text(alternatives.title)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 10)
+                            .padding(.top, 4)
+                    }
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if item.id == firstMissing {
                             Text(index == 0 ? "Nothing installed fits. You could look at:" : "You don't have these, but they fit too")
@@ -135,8 +158,8 @@ struct AskResultsView: View {
                                 .padding(.horizontal, 10)
                                 .padding(.top, 8)
                         }
-                        PluginRow(plugin: item, isSelected: index == selection, reason: ask.reason(for: item),
-                                  settings: ask.settings(for: item))
+                        PluginRow(plugin: item, isSelected: index == selection, isFavorite: favorites.contains(item.id),
+                                  actions: actions, reason: ask.reason(for: item), settings: ask.settings(for: item))
                             .contentShape(Rectangle())
                             .onTapGesture(count: 2) { choose(item) }
                             .onTapGesture { selection = index }

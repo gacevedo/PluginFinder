@@ -87,9 +87,19 @@ struct PluginEditorView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(plugin.name)
-                .font(.title2.weight(.semibold))
-                .textSelection(.enabled)
+            HStack(alignment: .firstTextBaseline) {
+                Text(plugin.name)
+                    .font(.title2.weight(.semibold))
+                    .textSelection(.enabled)
+                Spacer()
+                Button { store.toggleFavorite(plugin.id) } label: {
+                    Image(systemName: plugin.isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(plugin.isFavorite ? .yellow : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help(plugin.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+                .accessibilityLabel(plugin.isFavorite ? "Remove from Favorites" : "Add to Favorites")
+            }
             Text([plugin.vendor, plugin.version.map { "v\($0)" }, plugin.formats.map(\.rawValue).joined(separator: " · ")]
                 .compactMap { $0?.nilIfBlank }
                 .joined(separator: "  ·  "))

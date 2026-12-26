@@ -52,6 +52,8 @@ nonisolated struct Plugin: Identifiable, Codable, Hashable, Sendable {
     var goodFor: [String] = []
     /// Free-form tags the user added in the Library.
     var userTags: [String] = []
+    /// Starred by the user: comes first among equals. Set by PluginStore.
+    var isFavorite = false
 
     /// First location that exists on disk, preferring AU, then VST3, CLAP, AAX.
     var revealURL: URL? {

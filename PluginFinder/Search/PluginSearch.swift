@@ -1,20 +1,23 @@
 import Foundation
 
-/// Narrows results to one category and a set of character traits, all of which must apply.
+/// Narrows results to one category, a set of character traits and favorites, all of which must apply.
 nonisolated struct PluginFilter: Hashable, Sendable {
     var category: PluginCategory?
     var character: Set<PluginCharacter> = []
+    var favoritesOnly = false
 
-    var isEmpty: Bool { category == nil && character.isEmpty }
+    var isEmpty: Bool { category == nil && character.isEmpty && !favoritesOnly }
 
     func matches(_ plugin: Plugin) -> Bool {
+        if favoritesOnly, !plugin.isFavorite { return false }
         if let category, !plugin.categories.contains(category) { return false }
         return character.isSubset(of: plugin.character)
     }
 }
 
 /// Type-ahead search: every word must match somewhere (name, vendor, category, character,
-/// emulated hardware, tag or format); name matches rank above everything else.
+/// emulated hardware, tag or format); name matches rank above everything else. Favorites come
+/// first among equals, and at the top of the whole list.
 nonisolated enum PluginSearch {
     static func results(for query: String, in plugins: [Plugin], filter: PluginFilter = PluginFilter(), limit: Int = 200) -> [Plugin] {
         let plugins = filter.isEmpty ? plugins : plugins.filter(filter.matches)
@@ -22,7 +25,9 @@ nonisolated enum PluginSearch {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split(whereSeparator: \.isWhitespace)
             .map(String.init)
-        guard !tokens.isEmpty else { return Array(plugins.prefix(limit)) }
+        guard !tokens.isEmpty else {
+            return Array((plugins.filter(\.isFavorite) + plugins.filter { !$0.isFavorite }).prefix(limit))
+        }
 
         var scored: [(plugin: Plugin, score: Int)] = []
         for plugin in plugins {
@@ -38,9 +43,9 @@ nonisolated enum PluginSearch {
 
         return scored
             .sorted {
-                $0.score != $1.score
-                    ? $0.score > $1.score
-                    : $0.plugin.name.localizedStandardCompare($1.plugin.name) == .orderedAscending
+                if $0.score != $1.score { return $0.score > $1.score }
+                if $0.plugin.isFavorite != $1.plugin.isFavorite { return $0.plugin.isFavorite }
+                return $0.plugin.name.localizedStandardCompare($1.plugin.name) == .orderedAscending
             }
             .prefix(limit)
             .map(\.plugin)
@@ -62,13 +67,16 @@ nonisolated enum PluginSearch {
         return results(for: query, in: named, limit: limit)
     }
 
+    /// The score of a word found only inside a name, not at the start of one of its words.
+    static let insideName = 30
+
     private static func nameScore(_ token: String, _ plugin: Plugin) -> Int {
         let name = fold(plugin.name)
         let words = name.split { !$0.isLetter && !$0.isNumber }.map(String.init)
         let tokenKey = token.matchKey
         if name.hasPrefix(token) { return 100 }
         if words.contains(where: { $0.hasPrefix(token) }) { return 60 }
-        return !tokenKey.isEmpty && plugin.name.matchKey.contains(tokenKey) ? 30 : 0 // "proq" ~ "Pro-Q"
+        return !tokenKey.isEmpty && plugin.name.matchKey.contains(tokenKey) ? insideName : 0 // "proq" ~ "Pro-Q"
     }
 
     private static func vendorScore(_ token: String, _ plugin: Plugin) -> Int {

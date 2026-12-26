@@ -17,6 +17,9 @@ final class PanelState {
     /// The name match chosen while typing in Ask. Nothing is chosen until ↓, so ↩ asks.
     var selectedMatch: Plugin.ID?
     let ask: AskModel
+    let history: AskHistory
+    /// Which earlier question ↑ brought back; nil once it is edited or asked.
+    private(set) var recalled: Int?
 
     /// Puts a plugin on the DAW's selected tracks; nil when the panel isn't over a DAW that can.
     var insert: ((ReaperScript) async throws -> Void)?
@@ -24,7 +27,10 @@ final class PanelState {
     /// Tells a late reply apart from the insertion the panel is showing now.
     @ObservationIgnored private var insertionID = 0
 
-    init(ask: AskModel = AskModel()) { self.ask = ask }
+    init(ask: AskModel = AskModel(), history: AskHistory = AskHistory()) {
+        self.ask = ask
+        self.history = history
+    }
 
     /// True when the text in the field isn't the question the Ask results answer.
     var isNewQuestion: Bool {
@@ -34,8 +40,43 @@ final class PanelState {
     /// Plugins the text names, listed in Ask while the user types so that a plugin they can name
     /// needs no question.
     func nameMatches(in plugins: [Plugin]) -> [Plugin] {
-        guard mode == .ask, !ask.isRunning, isNewQuestion else { return [] }
+        guard mode == .ask, !ask.isRunning, isNewQuestion, recalled == nil else { return [] }
         return PluginSearch.nameMatches(for: query, in: plugins)
+    }
+
+    /// What Search lists.
+    func results(in plugins: [Plugin]) -> [Plugin] {
+        PluginSearch.results(for: query, in: plugins, filter: filter, limit: .max)
+    }
+
+    /// What ↩ and the other shortcuts act on: in Ask, a name match only once it is chosen.
+    /// Pass `results` when they are at hand, to save searching again.
+    func selected(in plugins: [Plugin], results: [Plugin]? = nil) -> Plugin? {
+        let matches = nameMatches(in: plugins)
+        if !matches.isEmpty { return matches.first { $0.id == selectedMatch } }
+        let items = mode == .search ? results ?? self.results(in: plugins) : ask.plugins
+        return items.indices.contains(selection) ? items[selection] : nil
+    }
+
+    /// In Search a favorite moves to the top of its equals: the selection goes with it.
+    func toggleFavorite(_ plugin: Plugin, in store: PluginStore) {
+        let selected = selected(in: store.plugins)?.id
+        store.toggleFavorite(plugin.id)
+        if mode == .search, let index = results(in: store.plugins).firstIndex(where: { $0.id == selected }) { selection = index }
+    }
+
+    /// ⌘D and ⌘L, for the selected plugin. False for other keys.
+    func handleCommand(_ key: String, store: PluginStore) -> Bool {
+        switch key {
+        case "d":
+            if let plugin = selected(in: store.plugins) { toggleFavorite(plugin, in: store) }
+        case "l":
+            if AskSettings.isEnabled, let plugin = selected(in: store.plugins), !plugin.categories.isEmpty {
+                showAlternatives(to: plugin, in: store.plugins)
+            }
+        default: return false
+        }
+        return true
     }
 
     /// ↓ goes into the matches; ↑ from the first one goes back to the question.
@@ -45,8 +86,41 @@ final class PanelState {
         selectedMatch = matches.indices.contains(next) ? matches[next].id : nil
     }
 
+    /// True while ↑ goes back through earlier questions: in an empty Ask field, or already in them.
+    var canRecall: Bool {
+        mode == .ask && ask.phase == .idle && !history.questions.isEmpty && (query.isEmpty || recalled != nil)
+    }
+
+    /// ↑ (1) goes to the question asked before, ↓ (-1) to the one after, down to the empty field.
+    func recall(_ delta: Int) {
+        let index = min((recalled ?? -1) + delta, history.questions.count - 1)
+        recalled = index < 0 ? nil : index
+        query = recalled.map { history.questions[$0] } ?? ""
+    }
+
+    /// Asks what is in the field, and remembers it unless it made no sense.
+    func sendQuestion(plugins: [Plugin]) {
+        selection = 0
+        recalled = nil
+        ask.ask(query, plugins: plugins)
+        if case .failed = ask.phase { return }
+        history.add(query)
+    }
+
+    /// Shows what could stand in for a plugin, as if the user had asked for it.
+    func showAlternatives(to plugin: Plugin, in plugins: [Plugin]) {
+        mode = .ask
+        selection = 0
+        selectedMatch = nil
+        recalled = nil
+        query = PluginAlternatives.question(for: plugin)
+        ask.askAlternatives(to: plugin, plugins: plugins)
+        history.add(query)
+    }
+
     func toggleMode() {
         mode = mode == .search ? .ask : .search
+        recalled = nil
         selection = 0
         selectedMatch = nil
     }
@@ -96,6 +170,7 @@ final class PanelState {
     func queryChanged() {
         selection = 0
         selectedMatch = nil
+        if let recalled, !history.questions.indices.contains(recalled) || history.questions[recalled] != query { self.recalled = nil }
         if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { ask.reset() }
     }
 
@@ -151,6 +226,10 @@ final class PanelController {
         let view = SearchPanelView(store: store, state: state, close: { [weak self] in self?.hide() })
         panel.contentView = NSHostingView(rootView: view)
         panel.onResignKey = { [weak self] in self?.hide() } // clicking back into the DAW dismisses it
+        panel.onCommand = { [weak self] key in
+            guard let self else { return false }
+            return state.handleCommand(key, store: store)
+        }
         panel.onCancel = { [weak self] in self?.state.handleEscape { self?.hide() } }
         return panel
     }

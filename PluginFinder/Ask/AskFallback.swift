@@ -76,6 +76,12 @@ nonisolated enum AskFallback {
             }
             if token.count >= 3, !stopWords.contains(token) { result.words.append(token) }
         }
+        // "Clean up a vocal recording" is repair work, not a clean character, unless a problem says otherwise.
+        if effect == nil, problem == nil, mentions("clean up", in: tokens) || tokens.contains("cleanup") {
+            effect = .restoration
+            result.character.removeAll { $0 == .clean }
+            result.tokens.append("noise") // the job such plugins are known for
+        }
         let space = result.character.contains { $0.group == .space } ? PluginCategory.reverb : nil
         result.category = effect ?? problem?.entry.category ?? space ?? instrument
         // "compress a muddy vocal": the muddiness asks for EQ traits, not compressor ones.
@@ -121,9 +127,9 @@ nonisolated enum AskFallback {
         let required = requiringCharacter(wanted, in: scored) { $0.plugin.character }
         return PluginFamily.collapse(required, plugin: \.plugin, score: \.score)
             .sorted {
-                $0.score != $1.score
-                    ? $0.score > $1.score
-                    : $0.plugin.name.localizedStandardCompare($1.plugin.name) == .orderedAscending
+                if $0.score != $1.score { return $0.score > $1.score }
+                if $0.plugin.isFavorite != $1.plugin.isFavorite { return $0.plugin.isFavorite }
+                return $0.plugin.name.localizedStandardCompare($1.plugin.name) == .orderedAscending
             }
             .prefix(limit)
             .map(\.plugin)
@@ -133,6 +139,7 @@ nonisolated enum AskFallback {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .replacing(/\bs[ -]sounds?\b|\besses\b/, with: "sibilance")
             .replacing(/(^|\s)ess\b/, with: " sibilance") // not "de-ess"
+            .replacing(/\b(?:mic(?:rophone)?[ -])?pre[ -]?amp(?:s|lifiers?)?\b|\bmic[ -]pres?\b/, with: "preamp") // "mic pre"
             .split { !$0.isLetter && !$0.isNumber && $0 != "-" }
             .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "-")) }
             .filter { !$0.isEmpty }
@@ -162,7 +169,7 @@ nonisolated enum AskFallback {
         return term.hasPrefix(token) || token.hasPrefix(term)
     }
 
-    private static let stopWords: Set<String> = [
+    static let stopWords: Set<String> = [
         "the", "and", "for", "with", "that", "this", "some", "more", "less", "like", "make", "want",
         "need", "add", "get", "give", "plugin", "plugins", "sound", "sounds", "something", "from", "into",
         "on", "my", "a", "an", "to", "of",

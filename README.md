@@ -17,6 +17,8 @@ shortcut in Settings.
 - Press **⇥** to switch to Search, which lists everything and finds plugins by name, vendor, category
   or character, with category and character filters
 - To open the panel in Search, change **Open panel in** in Settings
+- Star the plugins you like: favorites come first among equally good matches, and Search can show only them
+- With nothing typed in Ask, press **↑** to go back through the questions you asked. They stay on your Mac
 - The shortcuts at the bottom of the panel can also be clicked
 
 | Key | Action |
@@ -25,6 +27,8 @@ shortcut in Settings.
 | **⇧↩** | Over REAPER, when Ask answers with a chain: insert all its plugins in order |
 | **⌥↩** | Copy the plugin name |
 | **⌘↩** | Show the plugin in Finder |
+| **⌘D** | Add the plugin to your favorites, or remove it |
+| **⌘L** | Show alternatives to the plugin |
 | **esc** | Stop a running answer, or close the panel |
 
 Inserting works with REAPER as it is, with nothing to set up. It uses the VST3 version when there is
@@ -39,7 +43,10 @@ Describe what you need in plain language: "tame harsh cymbals", "compress vocal 
   something useful to add
 - Up to two plugins you don't have can appear below them, marked "Not installed" (you can turn this off)
 - Ask for a chain, such as "vintage vocal chain", to get one plugin per step in signal order.
+  "Vocal recording" gets a chain for tracking, starting with a preamp.
   There are chains for vocals, dialogue, drums, acoustic guitar, guitar, bass and the master.
+- Ask for "alternatives to Pro-Q 4" or "something like an LA-2A" to get similar plugins, even when you
+  don't have the one you name
 - Claude can also suggest what to aim for with each plugin, as a starting point to adjust by ear
 
 Apple's on-device model answers by default. If Apple Intelligence isn't available, Ask falls back to
@@ -67,7 +74,7 @@ stored in your Keychain, and usage is billed to your Anthropic account. **Answer
 
 With Claude, each question is sent to Anthropic with the plugins picked for it: name, vendor, category,
 character, modeled hardware and your tags. If no plugins match the question's keywords, your installed
-plugin list is sent instead. Chains are built on your Mac and send nothing.
+plugin list is sent instead. Chains and alternatives are worked out on your Mac and send nothing.
 
 ## Status
 

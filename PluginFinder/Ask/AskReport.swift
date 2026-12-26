@@ -79,7 +79,7 @@ nonisolated enum AskReport {
                 lines.append("- answer \(run): " + (await answer(question, catalog: catalog)))
             }
         }
-        for question in ["vocal chain", "vintage vocal chain", "podcast chain", "drum bus chain", "acoustic guitar chain",
+        for question in ["vocal chain", "vintage vocal chain", "vocal recording", "vintage vocal recording chain", "podcast chain", "drum bus chain", "acoustic guitar chain",
                          "guitar chain", "bass chain", "master chain", "clean master chain", "fabfilter vocal chain", "vocal chain with an 1176"] {
             let chain = AskChain.build(for: AskFallback.interpret(question), catalog: catalog)
             lines += ["", "## \(question)"]

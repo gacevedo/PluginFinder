@@ -42,7 +42,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   preset names (bundle resources, Library/Audio/Presets, matching vendor folders in Application
   Support; never Documents/Desktop/Downloads, which trigger a privacy prompt)
 - `Store/`: `PluginStore` (observable inventory, rescans, classification) and its SwiftData cache;
-  the user's Library edits are a separate JSON file (`Edits.json`), never rebuilt by a scan
+  the user's Library edits and starred plugins are separate JSON files (`Edits.json`, `Favorites.json`), never rebuilt by a scan.
+  Favorites only break ties: a starred plugin never beats a better fit
 - `Knowledge/`: `KnowledgeBase.json` (emulated hardware matched by name words, known plugins by
   vendor + name, problems such as "muddy" that Ask maps to a category and a preferred character) and `PluginClassifier` (knowledge base > hardware + name keywords > AU/VST3 tags >
   weak hints > preset-name agreement; user edits replace the result).
@@ -66,7 +67,11 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   Settings ("Aim for: …") are targets without control names, which Claude got wrong. They come only from Claude, in the same answer after the refs (`ClaudeAPI.answerSchema`); the request
   body is written with sorted keys to keep that order, so plugins show before their settings.
   `AskChain` answers "vocal chain" questions: `recipes` in the JSON give the steps, code picks each step's
-  plugin (named gear first), and no model is asked.
+  plugin (named gear first), and no model is asked. A source alone ("vocal", "vocal recording") gets its chain too (`isImplied`), unless
+  the question names an effect, problem or product (`AskEval.notChains`). `"recording": true` recipes need a word such as "recording"; `optional` steps never suggest a purchase. A recipe's `leads` ("mastering") win over any
+  source also named, and a step's `avoid` lists traits that are wrong for it unless asked for. "Without a limiter" drops the step.
+  `PluginAlternatives` answers "alternatives to X" the same way, by comparing known facts; X can be a plugin the user doesn't have, or
+  hardware. When the list is poor, first look for a missing fact in the JSON. Its cases are `AskEval.alternatives`.
 - `Library/`: Library window for browsing by category and editing categories, character and tags
 - `Bridge/`: inserts a plugin on REAPER's selected tracks. `ReaperScript` writes a request in front of
   `ReaperInsert.lua`, `ReaperBridge` runs it in the copy of REAPER that was in front (`-nonewinst`) and
@@ -93,4 +98,5 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected).
   The panel opens in Ask (`PanelMode`, a setting). While the user types there, plugins matching by name are listed but none is
   selected until ↓, so ↩ always asks: never make ↩ guess between a name and a question.
+  ⌘ letters (⌘D, ⌘L) go through `FloatingPanel.onCommand`: SwiftUI's `.keyboardShortcut` took them there and ran nothing.
 - `Settings/`: Settings window (⌘,) with tabs; launch at login via SMAppService

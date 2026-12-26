@@ -141,6 +141,18 @@ nonisolated enum AskEval {
         Case(question: "clean guitar amp", first: ["Tone King Imperial MKII"]),
         Case(question: "analog synth bass", first: ["Mini V4"], excludes: amps),
 
+        Case(question: "vintage preamp", first: ["UAD Neve 1073"], excludes: amps),
+        Case(question: "mic pre for a vocal", first: ["UAD Neve 1073"], excludes: amps),
+        Case(question: "clean up a vocal recording", first: ["RX 12 Dialogue Isolate", "RX 12 Mouth De-click", "RX 12 Voice De-noise"]),
+
+        // Mastering: one kind of plugin is a list, not a chain
+        Case(question: "mastering EQ", first: ["Pro-Q 4"], excludes: ["AUGraphicEQ"]),
+        Case(question: "mastering compressor", first: ["PuigChild 670", "Pro-C 2", "Pro-MB", "SSL G-Master Buss Compressor"],
+             includes: ["Pro-C 2", "SSL G-Master Buss Compressor"], excludes: ["OTT"]),
+        Case(question: "mastering limiter", first: ["Ozone 12 Maximizer", "Pro-L 2"], includes: ["Ozone 12 Maximizer", "Pro-L 2"]),
+        Case(question: "stereo widening for mastering", first: ["MicroShift", "Ozone 12 Imager"], includes: ["Ozone 12 Imager"]),
+        Case(question: "glue the mix", first: ["SSL G-Master Buss Compressor"]),
+
         // Naming gear
         Case(question: "1176", first: ["CLA-76"], excludes: optos),
         Case(question: "LA-2A", first: optos, includes: ["CLA-2A"]),
@@ -161,20 +173,91 @@ nonisolated enum AskEval {
             cleanEQs, ["Pro-C 2"], ["Pro-DS"], tapes.union(["Decapitator", "Saturn 2"]), ["Pro-R 2"],
         ]),
         ChainCase(question: "vintage vocal chain", steps: [
-            cleanEQs, optos.union(["CLA-76", "PuigChild 670"]), ["Pro-DS"], tapes, ["UADx Capitol Chambers", "UADx Pure Plate Reverb"],
+            ["UAD Neve 1073"], cleanEQs, optos.union(["CLA-76", "PuigChild 670"]), ["Pro-DS"], tapes, ["UADx Capitol Chambers", "UADx Pure Plate Reverb"],
         ]),
+        ChainCase(question: "vocal recording", steps: recordingSteps),
+        ChainCase(question: "vocal recording chain", steps: recordingSteps),
+        ChainCase(question: "vintage vocal recording", steps: recordingSteps),
+        ChainCase(question: "vintage vocal recording chain", steps: recordingSteps),
+        ChainCase(question: "best plugins for recording vocals", steps: recordingSteps),
+        ChainCase(question: "record a vocal with an 1176", steps: [["UAD Neve 1073"], ["PuigTec EQP-1A"], ["CLA-76"], tapes]),
+        ChainCase(question: "modern vocal recording", steps: [
+            ["UAD Neve 1073"], ["Pro-Q 4"], ["Pro-C 2"], tapes.union(["Decapitator", "Saturn 2"]),
+        ]),
+        ChainCase(question: "bass guitar", steps: [["Ozone 12 Low End Focus", "Pro-Q 4"], ["CLA-76"], tapes]),
+        ChainCase(question: "vocal", steps: vocalSteps),
         ChainCase(question: "drum bus chain", steps: [
             ["Pro-Q 4"], ["Neutron 5 Transient Shaper", "spiff"], ["SSL G-Master Buss Compressor"], tapes.union(["Decapitator"]),
         ]),
-        ChainCase(question: "master chain", steps: [
-            ["Pro-Q 4"], ["SSL G-Master Buss Compressor"], tapes, ["Ozone 12 Maximizer", "Pro-L 2"],
+        ChainCase(question: "master chain", steps: masterSteps),
+        ChainCase(question: "mastering chain", steps: masterSteps),
+        ChainCase(question: "loud mastering chain", steps: masterSteps),
+        ChainCase(question: "mix bus chain", steps: masterSteps),
+        ChainCase(question: "2-bus chain", steps: masterSteps),
+        // No chain asked for, but nothing else it could mean
+        ChainCase(question: "best plugins for mastering", steps: masterSteps),
+        ChainCase(question: "what should I put on my master?", steps: masterSteps),
+        ChainCase(question: "how do I master my song", steps: masterSteps),
+        // What is being mastered doesn't change the chain
+        ChainCase(question: "mastering chain for a guitar track", steps: masterSteps),
+        ChainCase(question: "mastering chain for an acoustic song", steps: masterSteps),
+        ChainCase(question: "mastering chain for drum and bass", steps: masterSteps),
+        ChainCase(question: "vintage mastering chain", steps: [["Pro-Q 4"], ["PuigChild 670"], tapes, loudness]),
+        ChainCase(question: "transparent mastering chain", steps: [["Pro-Q 4"], ["Pro-C 2"], loudness]),
+        ChainCase(question: "fabfilter mastering chain", steps: [["Pro-Q 4"], ["Pro-C 2"], ["Saturn 2"], ["Pro-L 2"]]),
+        ChainCase(question: "mastering chain with a pultec", steps: [["PuigTec EQP-1A"], ["SSL G-Master Buss Compressor"], tapes, loudness]),
+        ChainCase(question: "mastering chain without a limiter", steps: Array(masterSteps.dropLast())),
+        // No distortion where warmth was meant
+        ChainCase(question: "mastering chain", inventory: .starter, steps: [["TDR Nova"], ["TDR Kotelnikov"], ["AUPeakLimiter"]]),
+
+        ChainCase(question: "vocal mix chain", steps: vocalSteps),
+        ChainCase(question: "rap vocal chain", steps: vocalSteps),
+        ChainCase(question: "vocal bus chain", steps: vocalSteps),
+        ChainCase(question: "vocal chain without reverb", steps: Array(vocalSteps.dropLast())),
+        ChainCase(question: "dry vocal chain", steps: Array(vocalSteps.dropLast())),
+        ChainCase(question: "vocal chain without reverb or a de-esser with an 1176", steps: [cleanEQs, ["CLA-76"], tapes]),
+        ChainCase(question: "aggressive vocal chain", steps: [cleanEQs, ["CLA-76"], ["Pro-DS"], ["Decapitator"], ["UADx Pure Plate Reverb"]]),
+        ChainCase(question: "guitar chain", steps: [
+            ["Archetype Plini X", "Tone King Imperial MKII"], ["Pro-Q 4"], ["Delay TAPE-201", "EchoBoy"], ["Rev SPRING-636"],
         ]),
-        ChainCase(question: "podcast chain", steps: [
-            ["RX 12 Dialogue Isolate", "RX 12 Voice De-noise"], cleanEQs, optos.union(["Vocal Rider"]), ["Pro-DS"], ["Ozone 12 Maximizer", "Pro-L 2"],
-        ]),
+        ChainCase(question: "voice over chain", steps: dialogueSteps),
+        ChainCase(question: "podcast chain", steps: dialogueSteps),
         ChainCase(question: "vocal chain with an 1176", steps: [
             cleanEQs, ["CLA-76"], ["Pro-DS"], tapes, ["UADx Pure Plate Reverb"],
         ]),
+    ]
+
+    private static let loudness: Set = ["Ozone 12 Maximizer", "Pro-L 2"]
+    private static let masterSteps: [Set<String>] = [["Pro-Q 4"], ["SSL G-Master Buss Compressor"], tapes, loudness]
+    private static let vocalSteps: [Set<String>] = [
+        cleanEQs, optos.union(["Vocal Rider"]), ["Pro-DS"], tapes, ["UADx Pure Plate Reverb"],
+    ]
+    private static let dialogueSteps: [Set<String>] = [
+        ["RX 12 Dialogue Isolate", "RX 12 Voice De-noise"], cleanEQs, optos.union(["Vocal Rider"]), ["Pro-DS"], loudness,
+    ]
+    private static let recordingSteps: [Set<String>] = [
+        ["UAD Neve 1073"], ["PuigTec EQP-1A"], optos.union(["CLA-76", "PuigChild 670"]), tapes,
+    ]
+
+    /// Questions about a source that name an effect, a problem or a product: never a chain.
+    static let notChains = [
+        "remove noise from a vocal recording", "clean up a vocal recording", "muddy vocal recording", "compressor for vocal recording",
+        "vintage preamp for vocals", "Vocal Rider", "1176 on vocals", "tape recorder", "drums", "sidechain vocals", "make the mix warm",
+        "make the master warm", "make the master louder", "mastering EQ", "mastering compressor", "glue the mix", "SSL mix bus", "mix",
+    ]
+
+    /// Alternatives come from code alone. `first` lists every good first answer.
+    static let alternatives = [
+        Case(question: "alternatives to CLA-2A", first: ["UAD Teletronix LA-2A"], excludes: ["CLA-2A"]),
+        Case(question: "something like an LA-2A", first: optos),
+        Case(question: "alternatives to Pro-Q 4", first: ["soothe3", "PuigTec EQP-1A", "UAD Neve 1073"], excludes: amps.union(["Pro-Q 4", "Pro-C 2"])),
+        Case(question: "a vintage alternative to Pro-C 2", first: ["CLA-2A", "CLA-76", "PuigChild 670", "UAD Teletronix LA-2A", "SSL G-Master Buss Compressor"],
+             excludes: ["Pro-C 2", "OTT"]),
+        Case(question: "ValhallaVintageVerb alternatives", first: ["UADx Capitol Chambers", "UADx Pure Plate Reverb", "Pro-R 2", "ValhallaRoom"],
+             excludes: ["ValhallaVintageVerb", "EchoBoy"]),
+        Case(question: "alternatives to Pro-L 2", first: ["Ozone 12 Maximizer"], excludes: ["Pro-L 2"]),
+        // Not installed there: compared by what the knowledge base says.
+        Case(question: "similar to Pro-C 2", inventory: .starter, first: ["TDR Kotelnikov"]),
     ]
 
     // MARK: - Asking

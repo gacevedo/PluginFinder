@@ -31,6 +31,17 @@ nonisolated enum AskReason {
         return parts.isEmpty ? nil : parts.prefix(2).joined(separator: " · ")
     }
 
+    /// What an alternative has in common with the plugin it could replace: "Also models Teletronix LA-2A".
+    static func text(for plugin: Plugin, insteadOf source: Plugin) -> String? {
+        var parts: [String] = []
+        let modeled = plugin.emulates.filter(source.emulates.contains)
+        if !modeled.isEmpty { parts.append("Also models " + modeled.prefix(2).joined(separator: " and ")) }
+        if let job = plugin.goodFor.first(where: source.goodFor.contains) { parts.append("Also used for " + phrase(job)) }
+        let shared = source.character.filter(plugin.character.contains)
+        if parts.isEmpty, !Set(shared).isSubset(of: plugin.cardCharacter) { parts.append("Also " + list(shared).lowercased()) }
+        return parts.isEmpty ? nil : parts.prefix(2).joined(separator: " · ")
+    }
+
     /// A problem or job word as it reads after "for": "muddy" -> "muddy sounds". Nouns stay as they are.
     static func phrase(_ word: String) -> String {
         switch word {

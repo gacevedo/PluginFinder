@@ -2,12 +2,13 @@ import SwiftUI
 
 /// Sidebar sections of the Library window.
 enum LibrarySection: Hashable {
-    case all, edited, uncategorized
+    case all, favorites, edited, uncategorized
     case category(PluginCategory)
 
     func contains(_ plugin: Plugin, edits: [String: PluginEdits]) -> Bool {
         switch self {
         case .all: true
+        case .favorites: plugin.isFavorite
         case .edited: edits[plugin.id] != nil
         case .uncategorized: plugin.categories.isEmpty
         case .category(let category): plugin.categories.contains(category)
@@ -47,6 +48,7 @@ struct LibraryView: View {
         return List(selection: $section) {
             Section {
                 row("All Plugins", "puzzlepiece.extension", .all, plugins)
+                row("Favorites", "star", .favorites, plugins)
                 row("Edited", "pencil", .edited, plugins)
                 row("Uncategorized", "questionmark.square.dashed", .uncategorized, plugins)
             }
@@ -84,6 +86,12 @@ struct LibraryView: View {
             TableColumn("Name", value: \.name, comparator: .localizedStandard) { plugin in
                 HStack(spacing: 4) {
                     Text(plugin.name)
+                    if plugin.isFavorite {
+                        Image(systemName: "star.fill")
+                            .font(.caption)
+                            .foregroundStyle(.yellow)
+                            .help("Favorite")
+                    }
                     if store.edits[plugin.id] != nil {
                         Image(systemName: "pencil")
                             .font(.caption)

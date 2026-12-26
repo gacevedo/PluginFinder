@@ -31,6 +31,23 @@ struct AskChainTests {
         #expect(chain("vocal chain with the zephyr")?.contains("Zephyr Comp") == true)
     }
 
+    @Test func namedHardwareOnlyFillsStepsItCanDo() {
+        var strip = plugin("Strip", .channelStrip, [.tube])
+        strip.categories = [.channelStrip, .preamp]
+        strip.emulates = ["UA 610", "UREI 1176"]
+        var fet = plugin("Blue Stripe", .compressor, [.fet])
+        fet.emulates = ["UREI 1176"]
+        let catalog = PluginCatalog(plugins: [strip, plugin("Iron", .preamp, [.transformer, .warm]), fet])
+        let chain = AskChain.build(for: AskFallback.interpret("record a vocal with an 1176"), catalog: catalog, suggestsNotInstalled: false)
+        #expect(chain?.steps.prefix(2).map(\.plugin.name) == ["Iron", "Blue Stripe"])
+    }
+
+    @Test func suggestsAPreampForRecordingButNotForMixing() {
+        #expect(chain("vocal recording", suggestsNotInstalled: true)?.count == 4)
+        #expect(chain("vocal recording")?.count == 3)
+        #expect(chain("vintage vocal chain", suggestsNotInstalled: true)?.count == 5)
+    }
+
     @Test func leavesOutOrSuggestsStepsWithNothingInstalled() {
         #expect(chain("drum bus chain") == ["Clean EQ", "Zephyr Comp", "Tape"]) // no transient shaper
         #expect(chain("drum bus chain", suggestsNotInstalled: true)?.count == 4)
