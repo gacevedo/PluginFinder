@@ -56,7 +56,9 @@ targets:
             rm -rf "$copy"
             if [ -d "$built/$item" ]; then
               ditto "$built/$item" "$copy"
-              codesign --force --sign - "$copy"
+              # Signed like the app: ad hoc, or with the certificate that `make dmg NOTARIZE=yes` passes in.
+              # The flags are left unquoted, as there can be several.
+              codesign --force ${OTHER_CODE_SIGN_FLAGS:-} --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$copy"
             elif [ "$CONFIGURATION" = Release ]; then
               echo "error: $item is missing: run make wrapper first"
               exit 1

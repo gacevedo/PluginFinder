@@ -73,6 +73,7 @@ REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plu
   4. `make release` packages the app as a DMG, with install instructions in the README and the DMG (Open Anyway, or `xattr -dr com.apple.quarantine`): built. The wrapper is AGPLv3, so the DMG has its license text and links to the version's tag in the public GitHub repo; `make release` stops if that tag isn't there. Checked with a copy marked as downloaded: macOS rejects it, and it runs after the `xattr` command. Open Anyway checked by hand
   5. App icon: built. `AppIcon.icon` (Icon Composer) is a puzzle piece like the menu bar's, with level bars
   6. 0.1.0 published as a GitHub release (December 2026), and checked by hand as a new user: downloaded in a browser and installed after `make reset-install`. For the next one: raise the version in `project.yml`, merge, push the tag, `make release`, then `gh release create`
+  7. Notarization: prepared, off until there is a membership, and never run against Apple yet. `make dmg NOTARIZE=yes` signs with a Developer ID certificate, notarizes and staples; `Release/Notarizing.md` has the steps to turn it on for releases
   - Known cost of ad hoc signing: every update is a different app to macOS, so it may ask again for the saved Claude key
 
 ## After release: only if users ask
