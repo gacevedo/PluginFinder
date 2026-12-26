@@ -8,7 +8,7 @@ ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report ask-eval claude-report claude-eval stop clean release-build dmg release wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
+.PHONY: generate build test run coverage ask-report ask-eval claude-report claude-eval stop clean release-build dmg release reset-install wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -33,6 +33,10 @@ dmg: release-build
 release:
 	Release/check-source.sh
 	$(MAKE) dmg
+
+## reset-install: set aside the installed app, its DAW plugin, data and settings, to test a download as a new user (keeps the Claude key)
+reset-install:
+	Release/reset-install.sh
 
 ## test: run the unit tests
 test: generate
