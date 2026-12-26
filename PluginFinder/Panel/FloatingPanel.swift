@@ -5,6 +5,9 @@ import AppKit
 final class FloatingPanel: NSPanel {
     var onResignKey: (() -> Void)?
     var onCancel: (() -> Void)?
+    /// A letter pressed with ⌘ alone; true when it was used. Handled here because the focused text
+    /// field keeps these from SwiftUI.
+    var onCommand: ((String) -> Bool)?
 
     init(contentRect: NSRect) {
         super.init(
@@ -48,6 +51,12 @@ final class FloatingPanel: NSPanel {
     override func resignKey() {
         super.resignKey()
         onResignKey?()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.type == .keyDown, event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command,
+           let key = event.charactersIgnoringModifiers?.lowercased(), onCommand?(key) == true { return true }
+        return super.performKeyEquivalent(with: event)
     }
 
     override func cancelOperation(_ sender: Any?) {

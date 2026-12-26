@@ -173,8 +173,9 @@ nonisolated enum NameKeywords {
         Rule(["console*", "desk"], character: [.console], weak: [.channelStrip]),
         Rule(["amp room*"], [.amp]), // a guitar amp, not a room reverb
         Rule(["amp", "amps", "amplifier*", "cab", "cabs", "cabinet*", "guitar rig*"], [.amp]),
-        Rule(["saturat*", "distort*", "overdrive*", "fuzz*", "crush*", "bitcrush*", "decimat*", "harmonic*",
-              "preamp*", "pre amp*"], [.saturation]),
+        Rule(["saturat*", "distort*", "overdrive*", "fuzz*", "crush*", "bitcrush*", "decimat*", "harmonic*"],
+             [.saturation]),
+        Rule(["preamp*", "pre amp*"], [.preamp, .saturation]),
         Rule(["lo fi", "lofi*"], [.saturation], character: [.lofi]),
         Rule(["reverb*", "verb", "verbs"], [.reverb]),
         Rule(["plate", "plates"], [.reverb], character: [.plate]),

@@ -63,7 +63,8 @@ nonisolated struct PluginCatalog: Sendable {
     /// (Plugin.goodFor), then by the character the named problem
     /// prefers (knowledge base), then by the question's words (a name,
     /// tag or modeled hardware they match), then plugins whose main category it is, then
-    /// third-party over Apple's built-in Audio Units, then dedicated over multi-purpose plugins.
+    /// third-party over Apple's built-in Audio Units, then the user's favorites, then dedicated over
+    /// multi-purpose plugins.
     /// Among equally good plugins, one suite's modules don't crowd out the rest.
     func candidates(for reading: AskInterpretation, limit: Int) -> [(ref: String, plugin: Plugin)] {
         guard reading.category != nil else { return [] }
@@ -76,6 +77,7 @@ nonisolated struct PluginCatalog: Sendable {
             .sorted {
                 if $0.score != $1.score { return $0.score > $1.score }
                 let (a, b) = (plugins[$0.index], plugins[$1.index])
+                if a.isFavorite != b.isFavorite { return a.isFavorite }
                 if a.categories.count != b.categories.count { return a.categories.count < b.categories.count }
                 return a.name.localizedStandardCompare(b.name) == .orderedAscending
             }
@@ -94,6 +96,7 @@ nonisolated struct PluginCatalog: Sendable {
         let jobs = reading.jobs(of: plugin)
         if jobs > 0 { score += 4 + jobs }
         for word in reading.words {
+            if isShort(word), !names(plugin, word), PluginSearch.score(word, plugin) == PluginSearch.insideName { continue }
             let match = PluginSearch.score(word, plugin)
             // 12+ is a name, hardware, category or character match; below that, tags and formats.
             score += match >= 12 ? 3 : match > 0 ? 1 : 0
@@ -113,6 +116,7 @@ nonisolated struct PluginCatalog: Sendable {
             .sorted {
                 let (a, b) = (wanted.intersection(plugins[$0].character).count, wanted.intersection(plugins[$1].character).count)
                 if a != b { return a > b }
+                if plugins[$0].isFavorite != plugins[$1].isFavorite { return plugins[$0].isFavorite }
                 return plugins[$0].name.localizedStandardCompare(plugins[$1].name) == .orderedAscending
             }
             .prefix(max(limit, 1))
@@ -134,6 +138,7 @@ nonisolated struct PluginCatalog: Sendable {
                 if $0.score != $1.score { return $0.score > $1.score }
                 // "1176": plugins called 1176 before a channel strip that contains one.
                 if $0.byName != $1.byName { return $0.byName > $1.byName }
+                if plugins[$0.index].isFavorite != plugins[$1.index].isFavorite { return plugins[$0.index].isFavorite }
                 let variants = (PluginFamily.variantCount(plugins[$0.index].name), PluginFamily.variantCount(plugins[$1.index].name))
                 if variants.0 != variants.1 { return variants.0 < variants.1 } // Legacy versions last
                 return plugins[$0.index].name.localizedStandardCompare(plugins[$1.index].name) == .orderedAscending
@@ -160,6 +165,11 @@ nonisolated struct PluginCatalog: Sendable {
         }
     }
 
+    /// Three letters or fewer are inside too many names to mean one: "rap" is in "AUGraphicEQ".
+    static func isShort(_ word: String) -> Bool {
+        word.count <= 3 && word.allSatisfy(\.isLetter)
+    }
+
     private static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
@@ -167,7 +177,7 @@ nonisolated struct PluginCatalog: Sendable {
     private static func nameOrVendor(of plugin: Plugin, has word: String) -> Bool {
         let key = word.matchKey
         if NameWords.words(plugin.name).contains(where: { fold($0).hasPrefix(word) }) { return true }
-        if key.count >= 3, plugin.name.matchKey.contains(key) { return true }
+        if key.count >= 3, !isShort(word), plugin.name.matchKey.contains(key) { return true }
         return plugin.vendor.map { fold($0).hasPrefix(word) } ?? false
     }
 

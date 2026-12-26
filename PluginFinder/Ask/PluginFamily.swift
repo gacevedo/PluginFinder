@@ -14,7 +14,7 @@ nonisolated enum PluginFamily {
         if let hardware = plugin.emulates.map(\.matchKey).sorted().first {
             return "\(vendor)|hw:\(hardware)"
         }
-        return "\(vendor)|\(coreWords(plugin.name).joined(separator: " "))"
+        return "\(vendor)|\(coreWords(NameWords.coreName(plugin.name)).joined(separator: " "))"
     }
 
     /// "Universal Audio (UADx)" and "Universal Audio" are one vendor.
@@ -35,9 +35,10 @@ nonisolated enum PluginFamily {
         return words.isEmpty ? nil : (words.joined(separator: " "), prefix == "uadx")
     }
 
-    /// Keeps one of a plugin's UAD and UADx versions: the higher scored, else UADx, which runs
-    /// without UA hardware. Two plugins of the same platform are never merged.
-    static func mergingPlatforms<Item>(_ items: [Item], plugin: (Item) -> Plugin, score: (Item) -> Int) -> [Item] {
+    /// Keeps one of a plugin's UAD and UADx versions: the higher scored, else the favorite, else UADx,
+    /// which runs without UA hardware. Two plugins of the same platform are never merged.
+    static func mergingPlatforms<Item>(_ items: [Item], plugin: (Item) -> Plugin, score itemScore: (Item) -> Int) -> [Item] {
+        func score(_ item: Item) -> Int { 2 * itemScore(item) + (plugin(item).isFavorite ? 1 : 0) }
         var best: [String: (native: Int?, dsp: Int?)] = [:]
         for item in items {
             guard let (key, isNative) = platform(plugin(item)) else { continue }
@@ -103,7 +104,7 @@ nonisolated enum PluginFamily {
         return result
     }
 
-    /// Keeps one item per family: the highest scored, then the plainest name, then the shortest.
+    /// Keeps one item per family: the highest scored, then a favorite, then the plainest name, then the shortest.
     /// Items keep their order otherwise.
     static func collapse<Item>(_ items: [Item], plugin: (Item) -> Plugin, score: (Item) -> Int) -> [Item] {
         let items = mergingPlatforms(items, plugin: plugin, score: score)
@@ -112,7 +113,8 @@ nonisolated enum PluginFamily {
             let key = key(plugin(item))
             guard let current = best[key] else { best[key] = index; continue }
             let (a, b) = (plugin(item), plugin(items[current]))
-            let better = (score(item), -variantCount(a.name), -a.name.count) > (score(items[current]), -variantCount(b.name), -b.name.count)
+            let better = (score(item), a.isFavorite ? 1 : 0, -variantCount(a.name), -a.name.count)
+                > (score(items[current]), b.isFavorite ? 1 : 0, -variantCount(b.name), -b.name.count)
             if better { best[key] = index }
         }
         let kept = Set(best.values)

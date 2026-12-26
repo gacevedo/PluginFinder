@@ -40,6 +40,8 @@ final class AskModel {
     private(set) var suggestions: [AskSuggestion] = []
     /// The answer when the question asks for a chain; replaces the suggestions.
     private(set) var chain: AskChain?
+    /// The answer when the question asks for alternatives to a plugin; replaces the suggestions.
+    private(set) var alternatives: PluginAlternatives?
     private(set) var fallbackResults: [Plugin] = []
     /// Fitting plugins the user doesn't have; shown below the results once the answer is complete.
     private var found: [Plugin] = []
@@ -66,19 +68,35 @@ final class AskModel {
     /// Plugins in result order, for keyboard selection.
     var plugins: [Plugin] {
         if let chain { return chain.steps.map(\.plugin) }
+        if let alternatives { return alternatives.plugins }
         if case .fallback = phase { return fallbackResults + notInstalled }
         return suggestions.map(\.plugin) + notInstalled
     }
 
-    /// Why a plugin is listed: its step in a chain, or how it fits the question.
+    /// Why a plugin is listed: its step in a chain, what it shares with the plugin it could replace,
+    /// or how it fits the question.
     func reason(for plugin: Plugin) -> String? {
         if let chain, let index = chain.steps.firstIndex(where: { $0.plugin.id == plugin.id }) {
             return "\(index + 1). \(chain.steps[index].purpose)"
         }
+        if let alternatives { return AskReason.text(for: plugin, insteadOf: alternatives.source) }
         return AskReason.text(for: plugin, reading: reading)
     }
 
     func settings(for plugin: Plugin) -> String? { suggestions.first { $0.id == plugin.id }?.settings }
+
+    /// Asks for alternatives to this very plugin, which its name alone may not tell apart.
+    func askAlternatives(to plugin: Plugin, plugins: [Plugin]) {
+        reset()
+        question = PluginAlternatives.question(for: plugin)
+        showAlternatives(to: plugin, character: [], plugins: plugins)
+    }
+
+    private func showAlternatives(to source: Plugin, character: [PluginCharacter], plugins: [Plugin]) {
+        alternatives = PluginAlternatives.find(for: source, character: character, installed: plugins,
+                                               suggestsNotInstalled: AskSettings.suggestsNotInstalled)
+        phase = .done
+    }
 
     func ask(_ question: String, plugins: [Plugin]) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -92,10 +110,16 @@ final class AskModel {
         let reading = AskFallback.interpret(question)
         self.reading = reading
         chain = nil
+        alternatives = nil
         found = []
-        if AskChain.isAsked(for: reading) {
-            // Built in code: instant, and nothing is sent anywhere.
-            chain = AskChain.build(for: reading, catalog: catalog, suggestsNotInstalled: AskSettings.suggestsNotInstalled)
+        if let (source, character) = PluginAlternatives.read(question, installed: plugins) {
+            // Built in code, like a chain.
+            showAlternatives(to: source, character: character, plugins: plugins)
+            return
+        }
+        // Built in code: instant, and nothing is sent anywhere.
+        chain = AskChain.build(for: reading, catalog: catalog, suggestsNotInstalled: AskSettings.suggestsNotInstalled)
+        if chain != nil || AskChain.isAsked(for: reading) {
             phase = chain == nil ? .failed(AskChain.unclear) : .done
             return
         }
@@ -181,5 +205,6 @@ final class AskModel {
         fallbackResults = []
         found = []
         chain = nil
+        alternatives = nil
     }
 }

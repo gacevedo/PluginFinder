@@ -3,7 +3,7 @@ import Foundation
 /// What a plugin does. A plugin can be in several categories (a channel strip is also an EQ).
 nonisolated enum PluginCategory: String, Codable, CaseIterable, Sendable, Identifiable {
     case eq, filter, compressor, limiter, gate, deEsser, transient
-    case saturation, enhancer, channelStrip, amp
+    case saturation, preamp, enhancer, channelStrip, amp
     case reverb, delay, modulation, pitch, stereo
     case restoration, analyzer, utility
     case synth, sampler, drums, instrument
@@ -20,6 +20,7 @@ nonisolated enum PluginCategory: String, Codable, CaseIterable, Sendable, Identi
         case .deEsser: "De-esser"
         case .transient: "Transient Shaper"
         case .saturation: "Saturation & Color"
+        case .preamp: "Preamp"
         case .enhancer: "Exciter & Enhancer"
         case .channelStrip: "Channel Strip & Suite"
         case .amp: "Amp & Cab"
@@ -65,6 +66,7 @@ nonisolated enum PluginCategory: String, Codable, CaseIterable, Sendable, Identi
         case .deEsser: "mouth"
         case .transient: "waveform.path.ecg"
         case .saturation: "flame"
+        case .preamp: "dial.medium"
         case .enhancer: "sparkles"
         case .channelStrip: "slider.horizontal.3"
         case .amp: "hifispeaker"
@@ -94,6 +96,7 @@ nonisolated enum PluginCategory: String, Codable, CaseIterable, Sendable, Identi
         case .deEsser: ["deesser", "de-esser", "sibilance"]
         case .transient: ["transient", "shaper"]
         case .saturation: ["saturation", "distortion", "color", "colour", "drive"]
+        case .preamp: ["preamp", "pre-amp"]
         case .enhancer: ["exciter", "enhancer"]
         case .channelStrip: ["channel", "strip", "suite"]
         case .amp: ["amp", "amplifier", "cabinet", "guitar"]

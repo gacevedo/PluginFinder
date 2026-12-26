@@ -109,8 +109,19 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
             var job: String?
             /// Whether the character asked for ("vintage") applies; not for corrective steps.
             var takesCharacter: Bool
+            /// Left out when nothing installed can do it, rather than suggesting a plugin to buy.
+            var isOptional: Bool
+            /// Only in a chain asked for with one of these: a mix gets a preamp when it should sound vintage.
+            var onlyFor: [PluginCharacter]
+            /// Not in a chain asked for with one of these: a transparent master needs no added warmth.
+            var notFor: [PluginCharacter]
+            /// Plugins with any of these are wrong for the step (an opto compressor on a master), unless the
+            /// question names the plugin or asks for that character.
+            var avoid: [PluginCharacter]
 
-            enum CodingKeys: String, CodingKey { case category, purpose, prefer, job, takesCharacter }
+            enum CodingKeys: String, CodingKey {
+                case category, purpose, prefer, job, takesCharacter, isOptional = "optional", onlyFor, notFor, avoid
+            }
 
             init(from decoder: any Decoder) throws {
                 let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -119,14 +130,33 @@ nonisolated struct KnowledgeBase: Decodable, Sendable {
                 prefer = try c.decodeIfPresent([PluginCharacter].self, forKey: .prefer) ?? []
                 job = try c.decodeIfPresent(String.self, forKey: .job)
                 takesCharacter = try c.decodeIfPresent(Bool.self, forKey: .takesCharacter) ?? false
+                isOptional = try c.decodeIfPresent(Bool.self, forKey: .isOptional) ?? false
+                onlyFor = try c.decodeIfPresent([PluginCharacter].self, forKey: .onlyFor) ?? []
+                notFor = try c.decodeIfPresent([PluginCharacter].self, forKey: .notFor) ?? []
+                avoid = try c.decodeIfPresent([PluginCharacter].self, forKey: .avoid) ?? []
             }
         }
 
         var title: String
         /// Sources that ask for it; the first recipe that matches wins.
         var words: [String]
+        /// Phrases that ask for it whatever source is also named: "mastering chain for a guitar track".
+        var leads: [String]
+        /// For recording the source, not mixing it: only when the question says so ("vocal recording").
+        var isForRecording: Bool
         /// In signal order.
         var steps: [Step]
+
+        enum CodingKeys: String, CodingKey { case title, words, leads, isForRecording = "recording", steps }
+
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            title = try c.decode(String.self, forKey: .title)
+            words = try c.decode([String].self, forKey: .words)
+            leads = try c.decodeIfPresent([String].self, forKey: .leads) ?? []
+            isForRecording = try c.decodeIfPresent(Bool.self, forKey: .isForRecording) ?? false
+            steps = try c.decode([Step].self, forKey: .steps)
+        }
     }
 
     var hardware: [Hardware]

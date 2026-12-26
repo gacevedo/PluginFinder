@@ -86,7 +86,7 @@ nonisolated struct WrapperAnswer: Codable, Equatable, Sendable {
     var status: String?
     /// "Vocal chain", when the results are a chain in signal order.
     var chain: String?
-    /// Why these are keyword matches rather than a model's answer.
+    /// What the results are, when not a model's answer: keyword matches and why, or alternatives to a plugin.
     var note: String?
     var items: [Item] = []
 }
@@ -98,6 +98,7 @@ extension WrapperAnswer {
         if case .fallback(let reason, let reading) = model.phase {
             note = AskFallback.note(reason: reason, reading: reading)
         }
+        if let alternatives = model.alternatives { note = alternatives.title + "." }
         items = model.plugins.map { plugin in
             let blocked = Loadable.problem(with: plugin)
             return Item(name: plugin.name, vendor: plugin.vendorName, formats: plugin.formats.map(\.rawValue),

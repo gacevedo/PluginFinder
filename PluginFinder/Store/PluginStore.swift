@@ -11,6 +11,8 @@ final class PluginStore {
     /// Installed plugins with categories, character and the user's edits applied.
     private(set) var plugins: [Plugin] = []
     private(set) var edits: [String: PluginEdits] = [:]
+    /// Ids of the starred plugins, installed or not.
+    private(set) var favorites: Set<Plugin.ID> = []
     private(set) var isScanning = false
     private(set) var lastScan: Date?
 
@@ -18,6 +20,7 @@ final class PluginStore {
     @ObservationIgnored private let scanner: PluginScanner
     @ObservationIgnored private let knowledge: KnowledgeBase
     @ObservationIgnored private let editsFile: PluginEditsFile?
+    @ObservationIgnored private let favoritesFile: FavoritesFile?
     /// Plugins as scanned, before classification.
     @ObservationIgnored private var scanned: [Plugin] = []
     @ObservationIgnored private var rescanRequested = false
@@ -32,17 +35,24 @@ final class PluginStore {
         container: ModelContainer? = PluginStore.makeContainer(),
         scanner: PluginScanner = PluginScanner(),
         knowledge: KnowledgeBase = .bundled,
-        editsFile: PluginEditsFile? = .standard
+        editsFile: PluginEditsFile? = .standard,
+        favoritesFile: FavoritesFile? = .standard
     ) {
         self.container = container
         self.scanner = scanner
         self.knowledge = knowledge
         self.editsFile = editsFile
+        self.favoritesFile = favoritesFile
         lastScan = UserDefaults.standard.object(forKey: Self.lastScanKey) as? Date
         do {
             edits = try editsFile?.load() ?? [:]
         } catch {
             Self.log.error("Could not read Library edits: \(error.localizedDescription)")
+        }
+        do {
+            favorites = try favoritesFile?.load() ?? []
+        } catch {
+            Self.log.error("Could not read favorites: \(error.localizedDescription)")
         }
     }
 
@@ -135,6 +145,19 @@ final class PluginStore {
         reclassify(ids: [id])
     }
 
+    // MARK: - Favorites
+
+    func toggleFavorite(_ id: Plugin.ID) {
+        guard let index = plugins.firstIndex(where: { $0.id == id }) else { return } // a suggestion that isn't installed
+        if favorites.remove(id) == nil { favorites.insert(id) }
+        plugins[index].isFavorite = favorites.contains(id)
+        do {
+            try favoritesFile?.save(favorites)
+        } catch {
+            Self.log.error("Could not save favorites: \(error.localizedDescription)")
+        }
+    }
+
     private func saveEdits() {
         do {
             try editsFile?.save(edits)
@@ -143,16 +166,25 @@ final class PluginStore {
         }
     }
 
+    /// Shows these plugins as if a scan had found them. For tests.
+    func show(_ found: [Plugin]) { setScanned(found) }
+
     private func setScanned(_ found: [Plugin]) {
         scanned = found
-        plugins = found.map { PluginClassifier.classify($0, knowledge: knowledge, edits: edits[$0.id]) }
+        plugins = found.map(prepared)
     }
 
     private func reclassify(ids: Set<Plugin.ID>) {
         for index in plugins.indices where ids.contains(plugins[index].id) {
             guard let raw = scanned.first(where: { $0.id == plugins[index].id }) else { continue }
-            plugins[index] = PluginClassifier.classify(raw, knowledge: knowledge, edits: edits[raw.id])
+            plugins[index] = prepared(raw)
         }
+    }
+
+    private func prepared(_ scanned: Plugin) -> Plugin {
+        var plugin = PluginClassifier.classify(scanned, knowledge: knowledge, edits: edits[scanned.id])
+        plugin.isFavorite = favorites.contains(plugin.id)
+        return plugin
     }
 
     private func save(_ plugins: [Plugin]) {

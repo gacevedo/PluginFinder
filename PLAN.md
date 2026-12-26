@@ -63,8 +63,8 @@ REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plu
 
 ## M7: Polish and release
 - The panel opens in Ask (a setting can change it back to Search), lists plugins by name while you type, and its shortcut labels can be clicked: built
-- Recommendation evals: built. 41 questions and 6 chains with known good answers, asked about a made-up studio and a nearly empty Mac (`AskEval`). `make test` grades the code's picks, `make ask-eval` the on-device model (121 of 123 answers pass; "transparent compressor" sometimes leads with a multiband). Claude isn't graded yet: every run is billed
-- History, favorites, alternatives
+- Recommendation evals: built. 49 questions and 40 chains with known good answers, asked about a made-up studio and a nearly empty Mac (`AskEval`). `make test` grades the code's picks, `make ask-eval` the on-device model (146 of 147 answers pass; "transparent compressor" sometimes leads with a multiband). Claude isn't graded yet: every run is billed
+- History, favorites, alternatives: built. Ask lists the last questions and ↑ goes back through them (not those asked in the wrapper). ⌘D stars a plugin: favorites break ties in Search and Ask, and have a filter and a Library section. ⌘L, or "alternatives to Pro-Q 4" in Ask and in the wrapper, lists similar plugins, compared in code by kind, modeled hardware, jobs and character
 - Maybe: choose which controls get automation slots, by moving them in the plugin's window or from a searchable list (some plugins don't report moves reliably). Only if chains still run out of slots or the DAW's list feels too long
 - Distribution (decided December 2026): direct download, not the App Store, so no sandbox. Needs a Developer ID signed and notarized build, with the hardened runtime on
 

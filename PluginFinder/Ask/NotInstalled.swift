@@ -57,6 +57,15 @@ nonisolated enum NotInstalled {
         return result
     }
 
+    /// Every known plugin that is sold and that the user doesn't have, popular ones first.
+    static func all(besides installed: [Plugin], knowledge: KnowledgeBase = .bundled) -> [Plugin] {
+        let owned = installed.map { NameWords.words(NameWords.coreName($0.name)) }
+        let missing = knowledge.plugins.filter { entry in
+            !entry.names.isEmpty && !knowledge.notSold.contains(entry.vendor ?? "") && !owned.contains(where: entry.covers)
+        }
+        return (missing.filter(\.isPopular) + missing.filter { !$0.isPopular }).map { plugin($0, title: $0.titles[0], knowledge: knowledge) }
+    }
+
     private struct Fit {
         var entry: KnowledgeBase.Entry
         var plugin: Plugin
@@ -64,7 +73,7 @@ nonisolated enum NotInstalled {
         var vendorNamed: Bool
     }
 
-    private static func plugin(_ entry: KnowledgeBase.Entry, title: String, knowledge: KnowledgeBase) -> Plugin {
+    static func plugin(_ entry: KnowledgeBase.Entry, title: String, knowledge: KnowledgeBase) -> Plugin {
         let vendor = entry.vendor ?? knowledge.unnamedVendor
         var plugin = Plugin(id: "not-installed|\(vendor ?? "")|\(title)", name: title, vendor: vendor, version: nil,
                             formats: [], tags: [], kind: nil, locations: [])

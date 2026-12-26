@@ -9,9 +9,7 @@ struct SearchPanelView: View {
     /// Plugins named by the text in Ask, before it is asked.
     private var matches: [Plugin] { state.nameMatches(in: store.plugins) }
 
-    private var results: [Plugin] {
-        PluginSearch.results(for: state.query, in: store.plugins, filter: state.filter, limit: .max)
-    }
+    private var results: [Plugin] { state.results(in: store.plugins) }
 
     var body: some View {
         let results = results
@@ -24,8 +22,9 @@ struct SearchPanelView: View {
                 resultList(results)
             } else {
                 Divider()
-                AskResultsView(ask: state.ask, nameMatches: matches, selection: $state.selection,
+                AskResultsView(ask: state.ask, history: state.history, favorites: store.favorites, nameMatches: matches, selection: $state.selection,
                                selectedMatch: $state.selectedMatch, askExample: askExample, choose: choose,
+                               actions: rowActions,
                                insertChain: state.insertableChain.map { chain in { insert(chain) } })
             }
             insertionStatus
@@ -90,7 +89,8 @@ struct SearchPanelView: View {
                         // Rows are identified by plugin id only. An extra `.id(index)` here would
                         // replace that identity, and the lazy stack would keep showing stale rows.
                         ForEach(Array(results.enumerated()), id: \.element.id) { index, plugin in
-                            PluginRow(plugin: plugin, isSelected: index == state.selection)
+                            PluginRow(plugin: plugin, isSelected: index == state.selection, isFavorite: plugin.isFavorite,
+                                      actions: rowActions)
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) { choose(plugin) }
                                 .onTapGesture { state.selection = index }
@@ -172,6 +172,9 @@ struct SearchPanelView: View {
             if AskSettings.isEnabled {
                 KeyHint(key: "⇥", label: state.mode == .search ? "Ask" : "Search") { state.toggleMode() }
             }
+            if state.canRecall, state.recalled == nil {
+                KeyHint(key: "↑", label: "Recent") { state.recall(1) }
+            }
             if !matches.isEmpty, plugin == nil {
                 KeyHint(key: "↓", label: "Select") { state.moveMatch(1, in: matches) }
             }
@@ -205,15 +208,13 @@ struct SearchPanelView: View {
 
     // MARK: - Actions
 
-    /// What ↩ acts on: in Ask, a name match only once it is chosen.
-    private func selected(in results: [Plugin]) -> Plugin? {
-        let matches = matches
-        if !matches.isEmpty { return matches.first { $0.id == state.selectedMatch } }
-        let items = state.mode == .search ? results : state.ask.plugins
-        return items.indices.contains(state.selection) ? items[state.selection] : nil
-    }
+    private func selected(in results: [Plugin]) -> Plugin? { state.selected(in: store.plugins, results: results) }
 
     private func move(_ delta: Int, in results: [Plugin]) -> KeyPress.Result {
+        if state.canRecall {
+            state.recall(-delta)
+            return .handled
+        }
         let matches = matches
         if !matches.isEmpty {
             state.moveMatch(delta, in: matches)
@@ -259,9 +260,11 @@ struct SearchPanelView: View {
         return .handled
     }
 
-    private func sendQuestion() {
-        state.selection = 0
-        state.ask.ask(state.query, plugins: store.plugins)
+    private func sendQuestion() { state.sendQuestion(plugins: store.plugins) }
+
+    private var rowActions: PluginRow.Actions {
+        PluginRow.Actions(toggleFavorite: { state.toggleFavorite($0, in: store) },
+                          showAlternatives: AskSettings.isEnabled ? { state.showAlternatives(to: $0, in: store.plugins) } : nil)
     }
 
     private func askExample(_ question: String) {
@@ -293,8 +296,18 @@ struct SearchPanelView: View {
 }
 
 struct PluginRow: View {
+    /// What the selected row's buttons do.
+    struct Actions {
+        var toggleFavorite: (Plugin) -> Void
+        /// nil while Ask is turned off.
+        var showAlternatives: ((Plugin) -> Void)?
+    }
+
     let plugin: Plugin
     let isSelected: Bool
+    /// Not read from `plugin`, which in an answer is as it was when asked.
+    let isFavorite: Bool
+    let actions: Actions
     /// Why it answers the question, in Ask mode.
     var reason: String?
     /// What to aim for with it, when Claude answered.
@@ -329,6 +342,14 @@ struct PluginRow: View {
                 }
             }
             Spacer(minLength: 8)
+            if isSelected, let showAlternatives = actions.showAlternatives, !plugin.categories.isEmpty {
+                rowButton("arrow.triangle.swap", "Alternatives", "⌘L") { showAlternatives(plugin) }
+            }
+            if plugin.isInstalled, isSelected || isFavorite {
+                rowButton(isFavorite ? "star.fill" : "star", isFavorite ? "Remove from Favorites" : "Add to Favorites", "⌘D") {
+                    actions.toggleFavorite(plugin)
+                }
+            }
             HStack(spacing: 4) {
                 ForEach(plugin.formats, id: \.self) { FormatBadge(text: $0.rawValue, isSelected: isSelected) }
                 if !plugin.isInstalled { FormatBadge(text: "Not installed", isSelected: isSelected) }
@@ -338,6 +359,18 @@ struct PluginRow: View {
         .padding(.vertical, 6)
         .foregroundStyle(isSelected ? .white : .primary)
         .background(isSelected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func rowButton(_ symbol: String, _ title: String, _ key: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .foregroundStyle(isSelected ? .white : .yellow)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false) // the text field keeps the keyboard
+        .help("\(title) (\(key))")
+        .accessibilityLabel(title)
     }
 
     /// "FabFilter · EQ · Clean, Modern": vendor, categories, then up to three character traits.
@@ -402,7 +435,7 @@ struct KeyHint: View {
     }
 }
 
-/// Category and character menus under the search field. Each menu lists only values that
+/// Favorites, category and character under the search field. Each menu lists only values that
 /// still have matching plugins, so a choice never leads to an empty list.
 private struct FilterBar: View {
     let plugins: [Plugin]
@@ -410,6 +443,14 @@ private struct FilterBar: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            if filter.favoritesOnly || plugins.contains(where: \.isFavorite) {
+                Toggle(isOn: $filter.favoritesOnly) {
+                    Label("Favorites", systemImage: filter.favoritesOnly ? "star.fill" : "star")
+                }
+                .toggleStyle(.button)
+                .help("Show only your favorites")
+            }
+
             Menu {
                 Button("Any Category") { filter.category = nil }
                 Divider()
@@ -466,9 +507,11 @@ private struct FilterBar: View {
         return PluginCharacter.allCases.filter(filter.character.contains).map(\.displayName).joined(separator: " + ")
     }
 
-    /// Categories of the plugins that match the chosen character.
+    /// Categories of the plugins that match the other choices.
     private var categories: [PluginCategory] {
-        let present = Set(plugins.filter { filter.character.isSubset(of: $0.character) }.flatMap(\.categories))
+        var others = filter
+        others.category = nil
+        let present = Set(plugins.filter(others.matches).flatMap(\.categories))
         return PluginCategory.allCases.filter { present.contains($0) || $0 == filter.category }
     }
 
