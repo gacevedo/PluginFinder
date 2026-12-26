@@ -5,12 +5,18 @@ Needs macOS 26 or later on a Mac with Apple Silicon.
 INSTALL
 
 1. Drag PluginFinder into the Applications folder.
+@BEGIN NOTARIZED@
+2. Open it from Applications. macOS says it was downloaded from the Internet: click Open.
+@END NOTARIZED@
+@BEGIN ADHOC@
 2. Open it from Applications. macOS says it can't check the app and won't open it: click Done.
 3. Open System Settings > Privacy & Security, scroll down to the message about PluginFinder and click Open Anyway.
    Confirm with your password. You only do this once per version.
+@END ADHOC@
 
 PluginFinder then runs in the menu bar. Press Option-Space in any app to open it.
 
+@BEGIN ADHOC@
 macOS asks for this because the app isn't notarized: that needs a paid Apple Developer membership. If you prefer
 Terminal, this command does the same as steps 2 and 3:
 
@@ -18,6 +24,7 @@ Terminal, this command does the same as steps 2 and 3:
 
 After an update, macOS may ask again whether PluginFinder can use the Claude key you saved.
 
+@END ADHOC@
 
 IN YOUR DAW (OPTIONAL)
 

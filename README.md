@@ -120,6 +120,7 @@ the plugin, double-click a result to load it in the same slot, or load a whole c
 
 `make dmg` packages the app and the plugin as `build/PluginFinder-<version>.dmg`. `make release` does the same for a DMG
 that others will download: it stops unless the commit is tagged with its version and the tag is on GitHub.
+Both sign the app ad hoc; [Release/Notarizing.md](Release/Notarizing.md) tells how to have Apple notarize it.
 
 The Xcode project is generated from `project.yml`. To work in Xcode, run `make generate`, then open
 `PluginFinder.xcodeproj`.

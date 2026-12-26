@@ -8,7 +8,10 @@ ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report ask-eval claude-report claude-eval stop clean release-build dmg release reset-install wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
+# yes signs the Release app with a Developer ID certificate and has Apple notarize the DMG (Release/Notarizing.md).
+NOTARIZE ?= no
+
+.PHONY: generate build test run coverage ask-report ask-eval claude-report claude-eval stop clean release-build check-signing dmg release reset-install wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -19,20 +22,33 @@ build: generate
 	$(XCODEBUILD) build
 
 ## release-build: build the Release app, with the hardened runtime and the wrapper plugin inside, and check its signature
-release-build: generate wrapper
+release-build: check-signing generate wrapper
+ifeq ($(NOTARIZE),yes)
+	identity=$$(Release/check-signing.sh) && team=$${identity##*\(} && \
+	$(XCODEBUILD) -configuration Release build CODE_SIGN_IDENTITY="$$identity" DEVELOPMENT_TEAM="$${team%)}" \
+		OTHER_CODE_SIGN_FLAGS="--options runtime --timestamp"
+else
 	$(XCODEBUILD) -configuration Release build
+endif
 	codesign --verify --strict --deep $(RELEASE_APP)
 	codesign -dv $(RELEASE_APP) 2>&1 | grep -q 'flags=.*runtime' || { echo "The hardened runtime is off"; exit 1; }
 	! codesign -d --entitlements - $(RELEASE_APP) 2>/dev/null | grep -q get-task-allow
 
-## dmg: build the Release app and package it as build/PluginFinder-<version>.dmg, to try it out
+# Before the long build, not after it.
+check-signing:
+ifeq ($(NOTARIZE),yes)
+	Release/check-signing.sh
+endif
+
+## dmg: build the Release app and package it as build/PluginFinder-<version>.dmg, to try it out (NOTARIZE=yes: signed and notarized)
 dmg: release-build
-	Release/package.sh
+	NOTARIZE=$(NOTARIZE) Release/package.sh
 
 ## release: the same, for others to download: only from a commit whose version tag is on GitHub
+release: NOTARIZE := no
 release:
 	Release/check-source.sh
-	$(MAKE) dmg
+	$(MAKE) dmg NOTARIZE=$(NOTARIZE)
 
 ## reset-install: set aside the installed app, its DAW plugin, data and settings, to test a download as a new user (keeps the Claude key)
 reset-install:
