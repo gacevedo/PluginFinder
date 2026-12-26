@@ -86,6 +86,7 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   `WrapperProtocol.version` and the same change in the plugin. Scans leave the wrapper out by its name and vendor.
   `WrapperInstaller` (Settings › DAW Plugin) copies the wrapper from the app's `PlugIns` folder to the user's plug-in folders and
   clears its quarantine mark. It only touches bundles with the wrapper's identifier.
+  `WrapperTip` is the panel's note about it, shown only when REAPER isn't installed.
 - `Wrapper/` (top level): the JUCE plugin. `AppConnection` is its end of the socket, on its own thread and only once a
   window opens, since hosts create plugins just to scan them. Text fields must be native (`QuestionField`): REAPER
   takes the space bar from a JUCE `TextEditor`. It also takes ⌘ shortcuts before any view sees them (⌘X cuts the plugin), so

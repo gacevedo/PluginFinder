@@ -90,6 +90,29 @@ struct WrapperInstallerTests {
         #expect(await fixture.installer.status() == .installed)
     }
 
+    @Test func tipShowsOnlyWhileItHelps() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanUp() }
+        let suite = "PluginFinderTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func isDue(hasReaper: Bool = false) async -> Bool {
+            await WrapperTip.isDue(hasReaper: hasReaper, installer: fixture.installer, defaults: defaults)
+        }
+        #expect(await !isDue()) // nothing to install
+        try fixture.ship(version: "1.0")
+        #expect(await isDue())
+        #expect(await !isDue(hasReaper: true))
+
+        try await fixture.installer.install()
+        #expect(await !isDue())
+        try await fixture.installer.remove()
+        #expect(await isDue())
+
+        PanelState(ask: AskModel(lookUpKey: { .missing })).dismissWrapperTip(in: defaults)
+        #expect(await !isDue())
+    }
+
     @Test func leavesSomeoneElsesPluginAlone() async throws {
         let fixture = Fixture()
         defer { fixture.cleanUp() }

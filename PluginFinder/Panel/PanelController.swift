@@ -27,6 +27,9 @@ final class PanelState {
     /// Tells a late reply apart from the insertion the panel is showing now.
     @ObservationIgnored private var insertionID = 0
 
+    /// Whether the note about the wrapper plugin shows.
+    private(set) var showsWrapperTip = false
+
     init(ask: AskModel = AskModel(), history: AskHistory = AskHistory()) {
         self.ask = ask
         self.history = history
@@ -154,6 +157,16 @@ final class PanelState {
         }
     }
 
+    func updateWrapperTip() async {
+        showsWrapperTip = await WrapperTip.isDue(hasReaper: WrapperTip.hasReaper)
+    }
+
+    /// For good.
+    func dismissWrapperTip(in defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: WrapperTip.dismissedKey)
+        showsWrapperTip = false
+    }
+
     func resetInsertion() {
         insertionID += 1
         insertion = .idle
@@ -207,6 +220,7 @@ final class PanelController {
         // The panel doesn't activate PluginFinder, so the app in front is the one the user came from.
         let reaper = ReaperBridge(app: NSWorkspace.shared.frontmostApplication)
         state.insert = reaper.map { reaper in { try await reaper.insert($0) } }
+        Task { await state.updateWrapperTip() }
         position(panel) // creates the panel and its view on first use
         panel.makeKeyAndOrderFront(nil)
         // Focus the search field through AppKit. SwiftUI's @FocusState request was dropped on the
