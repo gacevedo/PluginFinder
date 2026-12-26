@@ -110,6 +110,17 @@ struct ClaudeProviderTests {
         #expect(ClaudeAPI.event(fromLine: #"data: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#) == .failure(.overloaded))
     }
 
+    @Test func readsUsageAsRunningTotals() {
+        var usage = ClaudeUsage()
+        for line in [
+            #"data: {"type":"message_start","message":{"id":"msg_1","usage":{"input_tokens":1400,"output_tokens":1}}}"#,
+            #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\"usage\""}}"#,
+            #"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":400}}"#,
+        ] { ClaudeAPI.readUsage(fromLine: line, into: &usage) }
+        #expect(usage == ClaudeUsage(input: 1400, output: 400))
+        #expect(abs(usage.cost(.opus) - 0.0136) < 1e-9)
+    }
+
     @Test func readsOnlyFinishedRefsFromAPartialAnswer() {
         #expect(ClaudeAPI.refs(inPartialAnswer: #"{"refs":["p2","p1"#) == ["p2"])
         #expect(ClaudeAPI.refs(inPartialAnswer: #"{"refs":["p2","p12"]}"#) == ["p2", "p12"])
@@ -146,6 +157,39 @@ struct ClaudeProviderTests {
         #expect(ClaudeError.from(status: 429, body: body) == .rateLimited("Slow down"))
         #expect(ClaudeError.from(status: 529, body: Data()) == .overloaded)
         #expect(ClaudeError.from(URLError(.notConnectedToInternet)) == .offline)
+    }
+
+    // MARK: - Grading (ClaudeEval), against the same stub
+
+    /// None of the stub's refs is a compressor, so these answers are the code's candidates.
+    private let passing = AskEval.Case(question: "compress a vocal", inventory: .starter, first: ["TDR Kotelnikov", "AUDynamicsProcessor", "AUMultibandCompressor"])
+    private let failing = AskEval.Case(question: "compress a vocal", inventory: .starter, first: ["Not there"])
+
+    @Test func asksOnlyFailuresAgain() async {
+        let report = await ClaudeEval.run([passing, failing], key: "good", model: .opus, session: stubSession)
+        #expect(report.results.map(\.answers.count) == [1, 1 + ClaudeEval.retries])
+        #expect(report.requests == 2 + ClaudeEval.retries)
+        #expect(report.usage.output == 12 * report.requests)
+        #expect(report.summary.hasPrefix("1 of 2 first answers pass."))
+    }
+
+    @Test func tellsClaudesPicksFromTheOnesCodeFilledIn() async {
+        let report = await ClaudeEval.run([passing], key: "empty", model: .opus, session: stubSession)
+        #expect(report.results.first?.answers.first?.picked == 0)
+        #expect(report.results.first?.answers.first?.names.isEmpty == false)
+    }
+
+    @Test func gradingStopsAtTheSpendingLimit() async {
+        let report = await ClaudeEval.run([failing, failing], key: "good", model: .opus, session: stubSession, limit: 0.0001)
+        #expect(report.requests == 1)
+        #expect(report.stopped != nil)
+    }
+
+    @Test func gradingStopsOnARejectedKey() async {
+        let report = await ClaudeEval.run([passing, passing], key: "bad", model: .opus, session: stubSession)
+        #expect(report.requests == 1)
+        #expect(report.stopped != nil)
+        #expect(report.summary.contains("0 of 0"))
     }
 
     // MARK: - End to end, against a stubbed server

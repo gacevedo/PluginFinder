@@ -130,6 +130,7 @@ on your Mac:
 | `make coverage` | Every plugin, where its category came from, and which have no knowledge-base entry |
 | `make ask-report` | The on-device model's answers to a fixed set of questions |
 | `make claude-report` | Claude's picks and starting settings for a few questions (billed to your saved key) |
+| `make claude-eval` | Claude graded on questions with known good answers (billed to your saved key, about $0.35 on Opus 5.5) |
 
 ## License
 

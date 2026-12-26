@@ -88,6 +88,17 @@ nonisolated enum ClaudeError: Error, Equatable, LocalizedError {
     }
 }
 
+/// The tokens one or more requests were billed for. Output includes thinking.
+nonisolated struct ClaudeUsage: Equatable, Sendable {
+    var input = 0
+    var output = 0
+
+    static func += (left: inout Self, right: Self) {
+        left.input += right.input
+        left.output += right.output
+    }
+}
+
 /// The Messages API request and streamed response, kept free of networking so tests can check them.
 nonisolated enum ClaudeAPI {
     static let messagesURL = URL(string: "https://api.anthropic.com/v1/messages")!
@@ -246,6 +257,16 @@ nonisolated enum ClaudeAPI {
         }
     }
 
+    /// Updates `usage` from one line of the event stream. The counts are running totals: `message_start`
+    /// has the input, and each `message_delta` replaces what came before.
+    static func readUsage(fromLine line: String, into usage: inout ClaudeUsage) {
+        guard line.hasPrefix("data:"), line.contains(#""usage""#),
+              let object = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8)) as? [String: Any],
+              let counts = (object["usage"] ?? (object["message"] as? [String: Any])?["usage"]) as? [String: Any] else { return }
+        if let input = counts["input_tokens"] as? Int { usage.input = input }
+        if let output = counts["output_tokens"] as? Int { usage.output = output }
+    }
+
     /// The refs written so far. A ref counts once its closing quote has arrived, so a streaming
     /// "p1" isn't read as p1 when the model is writing p12.
     static func refs(inPartialAnswer text: String) -> [String] {
@@ -278,6 +299,8 @@ nonisolated struct ClaudeProvider: AskProvider {
     let key: String
     var model: ClaudeModel = .current
     var session: URLSession = .shared
+    /// Told what each answered request used, also when the answer was cut short. For the reports.
+    var onUsage: (@Sendable (ClaudeUsage) -> Void)?
 
     func answer(_ question: String, catalog: PluginCatalog) -> AsyncThrowingStream<[AskSuggestion], Error> {
         AsyncThrowingStream { continuation in
@@ -297,7 +320,10 @@ nonisolated struct ClaudeProvider: AskProvider {
                     var text = ""
                     var picks: [AskSuggestion] = []
                     var stopReason: String?
+                    var usage = ClaudeUsage()
+                    defer { onUsage?(usage) }
                     for try await line in bytes.lines {
+                        if onUsage != nil { ClaudeAPI.readUsage(fromLine: line, into: &usage) }
                         switch ClaudeAPI.event(fromLine: line) {
                         case .text(let delta):
                             text += delta
