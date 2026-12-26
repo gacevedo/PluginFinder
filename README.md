@@ -97,7 +97,9 @@ To ask from inside a DAW, install the optional plugin in **Settings › DAW Plug
 
 ## Status
 
-Early development. See [PLAN.md](PLAN.md) for the roadmap.
+The first public release, 0.1.0, is out, and everything on the original roadmap is built. It has been tested mostly on one
+Mac so far, so please [report any problems](https://github.com/gacevedo/PluginFinder/issues). See [PLAN.md](PLAN.md) for
+how it was built and what may come next.
 
 ## Requirements
 
@@ -113,8 +115,8 @@ make test   # run the tests
 ```
 
 To ask from inside a DAW, build the plugin too: `make wrapper-install` (needs `brew install cmake`). An app
-built after `make wrapper` can also install, update and remove it in **Settings › DAW Plugin**. It is an
-early version: double-click a result to load that plugin in the same slot, or load a whole chain. See [Wrapper/README.md](Wrapper/README.md), also for its license.
+built after `make wrapper` can also install, update and remove it in **Settings › DAW Plugin**. In
+the plugin, double-click a result to load it in the same slot, or load a whole chain. See [Wrapper/README.md](Wrapper/README.md), also for its license.
 
 `make dmg` packages the app and the plugin as `build/PluginFinder-<version>.dmg`. `make release` does the same for a DMG
 that others will download: it stops unless the commit is tagged with its version and the tag is on GitHub.
