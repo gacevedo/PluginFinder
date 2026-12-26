@@ -12,9 +12,9 @@
 class PluginHost : private juce::Timer
 {
 public:
-    /** Automation slots the DAW sees, shared among the steps and mapped to each plugin's first automatable
-        parameters. Changing this number breaks automation in saved projects. */
-    static constexpr int numSlots = 128;
+    /** Automation slots the DAW sees, shared among the steps. A plugin's first automatable parameters
+        get them first. Changing this number breaks automation in saved projects. */
+    static constexpr int numSlots = 512;
 
     struct Listener
     {
@@ -42,6 +42,16 @@ public:
         stays until then, and if nothing new loads. */
     void load (std::vector<Request>, std::optional<int> replacing = {});
 
+    /** Loads a plugin into the chain, to become this step. The others keep their settings and slots. */
+    void add (Request, int position);
+    /** These happen after a short fade. False when something else is still being changed. */
+    bool remove (int step);
+    bool removeAll();
+    bool move (int step, int to);
+    /** What load() or add() just put in; empty once asked. */
+    struct Loaded { int step = 0; bool isChain = false; };
+    std::optional<Loaded> takeLoaded() { return std::exchange (justLoaded, {}); }
+
     /** Includes plugins that the project wants and that couldn't be loaded. */
     int getNumSteps() const { return static_cast<int> (steps.size()); }
     juce::String getTitle (int step = 0) const;
@@ -50,10 +60,18 @@ public:
     bool isBypassed (int step) const;
     void setBypassed (int step, bool);
 
+    /** How many of a step's controls the DAW can automate, and how many could be with enough slots. */
+    struct Automation { int slots = 0, controls = 0; };
+    Automation getAutomation (int step) const;
+    /** Off lends the step's slots to the plugins that have too few. On takes them back, except those a plugin without any
+        got. False when there are none for it or something is still being changed; getError() then says what to know. */
+    bool setAutomated (int step, bool);
+
     /** What is being loaded; empty when nothing is. */
     juce::String getLoading() const { return loading; }
-    /** Why something, or part of a chain, isn't loaded. */
+    /** Why something, or part of a chain, isn't loaded, or what to know about its automation. */
     juce::String getError() const { return error; }
+    void clearError() { error.clear(); }
 
     void addListener (Listener* l) { listeners.add (l); }
     void removeListener (Listener* l) { listeners.remove (l); }
@@ -70,9 +88,8 @@ public:
     void process (juce::AudioBuffer<float>&, bool bypassed);
     double getTailSeconds() const { return tail.load(); }
 
-    /** How many slots each plugin gets, given how many parameters it has: what it needs if there is room for all,
-        and spare ones for a plugin that replaces it. */
-    static std::vector<int> shareSlots (const std::vector<int>& needed);
+    /** How many slots each plugin gets of the available ones, given how many it needs: small ones all, large ones the rest. */
+    static std::vector<int> shareSlots (const std::vector<int>& needed, int available);
 
     /** For WrapperCheck, which adds plugins of its own. */
     juce::AudioPluginFormatManager& getFormats() { return formats; }
@@ -81,6 +98,14 @@ private:
     class Slot;
     using Plugin = std::unique_ptr<juce::AudioPluginInstance>;
 
+    /** A slot and which of a plugin's automatable parameters it moves, both from 0. */
+    struct Link
+    {
+        int slot = 0, control = 0;
+        bool operator== (const Link& other) const { return slot == other.slot && control == other.control; }
+    };
+    using Links = std::vector<Link>;
+
     /** What the project needs to bring a plugin back. */
     struct Saved
     {
@@ -88,8 +113,10 @@ private:
         PluginChoice choice;
         juce::MemoryBlock state;
         bool bypassed = false;
-        /** Projects from before chains don't say, and their one plugin has all of them. */
-        int firstSlot = 0, slotCount = numSlots;
+        /** No two automated steps share a slot, and neither do two that are off. One of each can: then the slot is lent, and
+            goes back when the one that is off is turned on. */
+        Links links;
+        bool automated = true;
     };
 
     /** One plugin in the chain. */
@@ -111,6 +138,19 @@ private:
     };
     using Steps = std::vector<std::unique_ptr<Step>>;
 
+    /** Where the plugins being loaded go. */
+    struct Place
+    {
+        enum class Kind { everything, replace, insert } kind = Kind::everything;
+        int step = 0;
+    };
+
+    void start (std::vector<Request>, Place);
+    /** Fades out, then keeps only these steps, in this order. */
+    bool arrange (std::vector<int> order);
+    void arrangeNow();
+    /** What is playing; timerCallback() goes on once it is silent. */
+    void fadeOut();
     void nextRequest();
     void tryNext();
     void created (Plugin, const juce::String& problem, const PluginChoice&);
@@ -126,9 +166,17 @@ private:
 
     /** Makes it ready to run in place; false, with the reason, when it can't take this track's channels. */
     bool setUp (juce::AudioPluginInstance&, juce::String& problem) const;
-    /** Gives the slots to the steps that are about to replace `replacing`, or everything. */
-    void giveSlots (Steps&, std::optional<int> replacing) const;
-    void swapIn (Steps, std::optional<int> replacing, const juce::String& problem);
+    static int countAutomatable (const juce::AudioPluginInstance&);
+    static juce::String writeLinks (const Links&);
+    static Links readLinks (const juce::ValueTree& plugin);
+    /** With pluginLock held, before mapSlots(): gives free slots to the plugins that have too few, without moving any that
+        are in use. Returns what to tell the user when some went to others than `newest`. */
+    juce::String shareFreeSlots (const Step* newest = nullptr);
+    /** `restoring` leaves the slots as the project has them. */
+    void swapIn (Steps, Place, juce::String problem, bool restoring = false);
+    /** Calls `change` to change `steps`, with both locks held, and tells everyone. It can still change `problem`. */
+    template <typename Change> void changeSteps (const juce::String& problem, Change&& change);
+    /** With pluginLock held. */
     void mapSlots();
     /** With audioLock held, after anything that changes the steps, their latency or the block size. */
     void setUpBuffers();
@@ -149,6 +197,10 @@ private:
         share it because they outlive this object. Take it before audioLock. */
     std::shared_ptr<juce::CriticalSection> pluginLock = std::make_shared<juce::CriticalSection>();
 
+    /** Held to change what the slots stand for, so that doing so never silences the track. The audio thread only ever
+        tries it. Take it last. */
+    juce::SpinLock slotLock;
+
     Steps steps;
     juce::String loading, error;
 
@@ -158,7 +210,9 @@ private:
     juce::String firstProblem;
     juce::StringArray leftOut;
     Steps next;
-    std::optional<int> nextReplaces;
+    Place nextPlace;
+    std::optional<std::vector<int>> nextOrder;
+    std::optional<Loaded> justLoaded;
     bool fading = false;
     juce::uint32 fadeStarted = 0;
 

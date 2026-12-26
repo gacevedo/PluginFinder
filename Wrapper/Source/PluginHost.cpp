@@ -26,12 +26,13 @@ class PluginHost::Slot : public juce::AudioProcessorParameterWithID, private juc
 {
 public:
     // Saved automation depends on these IDs. Padded to one length, because Audio Units are listed in the order of
-    // the IDs' hashes.
+    // the IDs' hashes: that allows 999. Slots after the first 128 came later, and the higher version hint lists them after
+    // Bypass, so that nothing older moves.
     Slot (PluginHost& h, int number)
-        : AudioProcessorParameterWithID (juce::ParameterID ("slot" + juce::String (number).paddedLeft ('0', 3), 1), "Slot " + juce::String (number)),
+        : AudioProcessorParameterWithID (juce::ParameterID ("slot" + juce::String (number).paddedLeft ('0', 3), number <= 128 ? 1 : 2), "Slot " + juce::String (number)),
           host (h), lock (h.pluginLock) {}
 
-    /** With both locks held. */
+    /** With pluginLock and slotLock held. */
     void setTarget (juce::AudioProcessorParameter* parameter, bool isAudioUnit = false, const juce::String& namePrefix = {})
     {
         target = parameter;
@@ -156,6 +157,7 @@ PluginHost::~PluginHost()
         slot->listen (false);
     const juce::ScopedLock plugin (*pluginLock);
     const juce::ScopedLock audio (audioLock);
+    const juce::SpinLock::ScopedLockType mapping (slotLock);
     for (auto* slot : slots)
         slot->setTarget (nullptr);
 }
@@ -185,8 +187,128 @@ void PluginHost::setBypassed (int step, bool bypassed)
     changed();
 }
 
+PluginHost::Automation PluginHost::getAutomation (int step) const
+{
+    const auto* plugin = getPlugin (step);
+    if (plugin == nullptr)
+        return {};
+    const auto& saved = steps[static_cast<size_t> (step)]->saved;
+    const auto controls = countAutomatable (*plugin);
+    const auto used = std::count_if (saved.links.begin(), saved.links.end(), [&] (auto& link) { return link.control < controls; });
+    return { saved.automated ? static_cast<int> (used) : 0, controls };
+}
+
+bool PluginHost::setAutomated (int index, bool automated)
+{
+    const auto old = getAutomation (index);
+    if (fading || loading.isNotEmpty() || old.controls == 0)
+        return false;
+    if ((old.slots > 0) == automated)
+        return true;
+
+    auto& step = *steps[static_cast<size_t> (index)];
+    const auto uses = [] (const Links& links, int slot) { return std::any_of (links.begin(), links.end(), [slot] (auto& link) { return link.slot == slot; }); };
+    juce::StringArray lenders;
+    juce::String given;
+    for (auto* slot : slots)
+        slot->listen (false);
+    {
+        const juce::ScopedLock guard (*pluginLock);
+        for (auto& other : steps)
+        {
+            if (other.get() == &step || other->saved.automated != automated)
+                continue;
+            // On: take back what was lent. Off: give back what was borrowed.
+            const auto& keeps = automated ? step.saved.links : other->saved.links;
+            auto& loses = automated ? other->saved.links : step.saved.links;
+            const auto count = std::erase_if (loses, [&] (auto& link) { return uses (keeps, link.slot); });
+            if (automated && count > 0)
+                lenders.add (other->saved.title + " (" + juce::String (count) + ")");
+        }
+        step.saved.automated = automated;
+        given = shareFreeSlots (&step);
+        mapSlots();
+    }
+    for (auto* slot : slots)
+        slot->listen (true);
+
+    const auto worked = (getAutomation (index).slots > 0) == automated;
+    if (! worked)
+        error = "All " + juce::String (numSlots) + " automation slots are in use. " + step.saved.title + " gets some when you turn off automation for another plugin.";
+    else if (! lenders.isEmpty())
+        error = step.saved.title + " took its automation slots back from " + lenders.joinIntoString (", ") + ". Automation you made with them in the meantime now moves " + step.saved.title + ".";
+    else if (automated || given.isNotEmpty())
+        error = given;
+    else
+        error = step.saved.title + "'s automation slots are free. Automation you already made with them will move whichever plugin gets them next.";
+    owner.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withParameterInfoChanged (true)
+                                                                         .withNonParameterStateChanged (true));
+    changed();
+    return worked;
+}
+
 //==============================================================================
 void PluginHost::load (std::vector<Request> wanted, std::optional<int> replacing)
+{
+    const auto one = replacing.has_value() && wanted.size() == 1 && juce::isPositiveAndBelow (*replacing, getNumSteps());
+    start (std::move (wanted), one ? Place { Place::Kind::replace, *replacing } : Place());
+}
+
+void PluginHost::add (Request wanted, int position)
+{
+    start ({ std::move (wanted) }, steps.empty() ? Place() : Place { Place::Kind::insert, juce::jlimit (0, getNumSteps(), position) });
+}
+
+bool PluginHost::remove (int step)
+{
+    std::vector<int> order;
+    for (int i = 0; i < getNumSteps(); ++i)
+        if (i != step)
+            order.push_back (i);
+    return arrange (std::move (order));
+}
+
+bool PluginHost::removeAll() { return arrange ({}); }
+
+bool PluginHost::move (int step, int to)
+{
+    if (! juce::isPositiveAndBelow (step, getNumSteps()) || ! juce::isPositiveAndBelow (to, getNumSteps()) || step == to)
+        return false;
+    std::vector<int> order (steps.size());
+    std::iota (order.begin(), order.end(), 0);
+    order.erase (order.begin() + step);
+    order.insert (order.begin() + to, step);
+    return arrange (std::move (order));
+}
+
+bool PluginHost::arrange (std::vector<int> order)
+{
+    if (steps.empty() || fading || loading.isNotEmpty())
+        return false;
+    nextOrder = std::move (order);
+    fadeOut();
+    return true;
+}
+
+void PluginHost::arrangeNow()
+{
+    fading = false;
+    const auto order = *std::exchange (nextOrder, {});
+    Steps removed;
+    juce::String problem;
+    changeSteps (problem, [&]
+    {
+        Steps kept;
+        for (auto index : order)
+            kept.push_back (std::move (steps[static_cast<size_t> (index)]));
+        removed = std::exchange (steps, std::move (kept));
+        if (steps.size() < removed.size())
+            problem = shareFreeSlots();
+    });
+    // The removed plugins are deleted here, on the message thread and outside the locks.
+}
+
+void PluginHost::start (std::vector<Request> wanted, Place place)
 {
     ++loadId;
     next.clear();
@@ -194,7 +316,9 @@ void PluginHost::load (std::vector<Request> wanted, std::optional<int> replacing
     targetGain = 1;
     error.clear();
     leftOut.clear();
-    nextReplaces = replacing.has_value() && wanted.size() == 1 && juce::isPositiveAndBelow (*replacing, getNumSteps()) ? replacing : std::nullopt;
+    nextOrder.reset();
+    justLoaded.reset();
+    nextPlace = place;
     requests = std::move (wanted);
     nextRequest();
 }
@@ -276,7 +400,11 @@ void PluginHost::finishLoading()
         return changed();
     }
 
-    // Fade out what is playing; timerCallback() swaps once it is silent.
+    fadeOut();
+}
+
+void PluginHost::fadeOut()
+{
     faded = false;
     fading = true;
     targetGain = 0;
@@ -306,8 +434,9 @@ void PluginHost::swapInNext()
         return finishLoading();
     }
 
-    giveSlots (ready, nextReplaces);
-    swapIn (std::move (ready), nextReplaces, leftOut.isEmpty() ? "" : "Loaded without " + leftOut.joinIntoString (", ") + ".");
+    const auto problem = leftOut.isEmpty() ? juce::String() : "Loaded without " + leftOut.joinIntoString (", ") + ".";
+    justLoaded = Loaded { nextPlace.step, ready.size() > 1 };
+    swapIn (std::move (ready), nextPlace, problem);
 }
 
 bool PluginHost::describe (const PluginChoice& choice, juce::AudioPluginFormat*& format, juce::PluginDescription& description,
@@ -399,7 +528,7 @@ bool PluginHost::setUp (juce::AudioPluginInstance& plugin, juce::String& problem
 }
 
 //==============================================================================
-std::vector<int> PluginHost::shareSlots (const std::vector<int>& needed)
+std::vector<int> PluginHost::shareSlots (const std::vector<int>& needed, int available)
 {
     const auto count = needed.size();
     std::vector<size_t> order (count);
@@ -408,48 +537,139 @@ std::vector<int> PluginHost::shareSlots (const std::vector<int>& needed)
 
     // The smallest first: what one doesn't need goes to the larger ones.
     std::vector<int> shares (count, 0);
-    int left = numSlots;
     for (size_t i = 0; i < count; ++i)
     {
-        const auto share = juce::jmin (needed[order[i]], left / static_cast<int> (count - i));
+        const auto share = juce::jmin (needed[order[i]], available / static_cast<int> (count - i));
         shares[order[i]] = share;
-        left -= share;
-    }
-    for (size_t i = 0; i < count; ++i)
-    {
-        const auto spare = left / static_cast<int> (count - i);
-        shares[i] += spare;
-        left -= spare;
+        available -= share;
     }
     return shares;
 }
 
-void PluginHost::giveSlots (Steps& newSteps, std::optional<int> replacing) const
+int PluginHost::countAutomatable (const juce::AudioPluginInstance& plugin)
 {
-    if (replacing.has_value())
-    {
-        const auto& old = steps[static_cast<size_t> (*replacing)]->saved;
-        newSteps.front()->saved.firstSlot = old.firstSlot;
-        newSteps.front()->saved.slotCount = old.slotCount;
-        return;
-    }
-
-    std::vector<int> needed;
-    for (auto& step : newSteps)
-    {
-        const auto& parameters = step->plugin->getParameters();
-        needed.push_back (static_cast<int> (std::count_if (parameters.begin(), parameters.end(), [] (auto* p) { return p->isAutomatable(); })));
-    }
-    const auto shares = shareSlots (needed);
-    for (size_t i = 0, first = 0; i < newSteps.size(); first += static_cast<size_t> (shares[i++]))
-    {
-        newSteps[i]->saved.firstSlot = static_cast<int> (first);
-        newSteps[i]->saved.slotCount = shares[i];
-    }
+    const auto& parameters = plugin.getParameters();
+    return static_cast<int> (std::count_if (parameters.begin(), parameters.end(), [] (auto* p) { return p->isAutomatable(); }));
 }
 
-/** With `replacing`, there is one new step. */
-void PluginHost::swapIn (Steps newSteps, std::optional<int> replacing, const juce::String& problem)
+juce::String PluginHost::shareFreeSlots (const Step* newest)
+{
+    std::vector<bool> used (numSlots, false);
+    std::vector<int> lendable (numSlots, -1); // the control it moves when its plugin is on
+    std::vector<std::vector<int>> missing;
+    std::vector<int> needed;
+    for (auto& step : steps)
+    {
+        auto& saved = step->saved;
+        // One that isn't installed may use all of its slots when it is back.
+        const auto controls = step->plugin != nullptr ? countAutomatable (*step->plugin) : 0;
+        if (step->plugin != nullptr)
+            std::erase_if (saved.links, [&] (auto& link) { return link.control >= controls; });
+
+        std::vector<bool> has (static_cast<size_t> (controls), false);
+        for (auto& link : saved.links)
+        {
+            if (saved.automated)
+                used[static_cast<size_t> (link.slot)] = true;
+            else
+                lendable[static_cast<size_t> (link.slot)] = link.control;
+            if (step->plugin != nullptr)
+                has[static_cast<size_t> (link.control)] = true;
+        }
+        auto& lacks = missing.emplace_back();
+        for (int i = 0; saved.automated && i < controls; ++i)
+            if (! has[static_cast<size_t> (i)])
+                lacks.push_back (i);
+        needed.push_back (static_cast<int> (lacks.size()));
+    }
+
+    std::vector<int> free;
+    std::vector<std::pair<int, int>> lent;
+    for (int i = 0; i < numSlots; ++i)
+    {
+        if (used[static_cast<size_t> (i)])
+            continue;
+        if (const auto control = lendable[static_cast<size_t> (i)]; control >= 0)
+            lent.push_back ({ control, i });
+        else
+            free.push_back (i);
+    }
+
+    const auto shares = shareSlots (needed, static_cast<int> (free.size() + lent.size()));
+    const auto total = static_cast<size_t> (std::accumulate (shares.begin(), shares.end(), 0));
+    if (total > free.size())
+    {
+        // A plugin's last controls are the least likely to be missed.
+        std::sort (lent.begin(), lent.end());
+        lent.erase (lent.begin(), lent.end() - static_cast<std::ptrdiff_t> (total - free.size()));
+        std::sort (lent.begin(), lent.end(), [] (auto& a, auto& b) { return a.second < b.second; });
+        for (auto& [control, slot] : lent)
+            free.push_back (slot);
+    }
+
+    juce::StringArray others;
+    size_t taken = 0;
+    for (size_t i = 0; i < steps.size(); ++i)
+    {
+        if (shares[i] == 0)
+            continue;
+        auto& links = steps[i]->saved.links;
+        const auto keeps = links.empty();
+        for (size_t n = 0; n < static_cast<size_t> (shares[i]); ++n)
+        {
+            const auto slot = free[taken++];
+            links.push_back ({ slot, missing[i][n] });
+            // With none of its own, it would be left without any when they go back.
+            if (keeps)
+                for (auto& other : steps)
+                    if (! other->saved.automated)
+                        std::erase_if (other->saved.links, [slot] (auto& link) { return link.slot == slot; });
+        }
+        std::sort (links.begin(), links.end(), [] (auto& a, auto& b) { return a.slot < b.slot; });
+        if (steps[i].get() != newest)
+            others.add (steps[i]->saved.title + " (" + juce::String (shares[i]) + ")");
+    }
+    if (others.isEmpty())
+        return {};
+    return "Free automation slots went to " + others.joinIntoString (", ") + ". Automation you already made with them now moves " + (others.size() == 1 ? "that plugin." : "those plugins.");
+}
+
+/** Unless it replaces everything, there is one new step. */
+void PluginHost::swapIn (Steps newSteps, Place place, juce::String problem, bool restoring)
+{
+    for (auto& step : newSteps)
+    {
+        step->bypassed = step->saved.bypassed;
+        step->wet = step->bypassed ? 0.0f : 1.0f;
+    }
+    changeSteps (problem, [&]
+    {
+        const auto* newest = newSteps.empty() ? nullptr : newSteps.front().get();
+        if (place.kind == Place::Kind::everything)
+            std::swap (steps, newSteps);
+        else if (place.kind == Place::Kind::replace)
+        {
+            // The same slots, so that the project's automation goes on.
+            auto& old = steps[static_cast<size_t> (place.step)];
+            newSteps.front()->saved.links = old->saved.links;
+            newSteps.front()->saved.automated = old->saved.automated;
+            std::swap (old, newSteps.front());
+        }
+        else
+            steps.insert (steps.begin() + place.step, std::move (newSteps.front()));
+
+        if (restoring)
+            return;
+        const auto given = shareFreeSlots (newest);
+        if (place.kind == Place::Kind::replace && given.isNotEmpty())
+            problem = given;
+        else if (place.kind == Place::Kind::insert && newest->saved.links.empty() && countAutomatable (*newest->plugin) > 0)
+            problem = "Added " + newest->saved.title + ". The other plugins use all " + juce::String (numSlots) + " automation slots. To automate it, turn off automation for another plugin.";
+    });
+    // The old plugins are deleted here, on the message thread and outside the locks.
+}
+
+template <typename Change> void PluginHost::changeSteps (const juce::String& problem, Change&& change)
 {
     listeners.call (&Listener::hostedPluginWillGo);
     for (auto* slot : slots)
@@ -457,15 +677,7 @@ void PluginHost::swapIn (Steps newSteps, std::optional<int> replacing, const juc
     {
         const juce::ScopedLock guard (*pluginLock);
         const juce::ScopedLock audio (audioLock);
-        for (auto& step : newSteps)
-        {
-            step->bypassed = step->saved.bypassed;
-            step->wet = step->bypassed ? 0.0f : 1.0f;
-        }
-        if (replacing.has_value())
-            std::swap (steps[static_cast<size_t> (*replacing)], newSteps.front());
-        else
-            std::swap (steps, newSteps);
+        change();
         unfinished.reset();
         mapSlots();
         setUpBuffers();
@@ -482,26 +694,28 @@ void PluginHost::swapIn (Steps newSteps, std::optional<int> replacing, const juc
                                                                          .withNonParameterStateChanged (true));
     startTimer (100);
     changed();
-    // The old plugins are deleted here, on the message thread and outside the locks.
 }
 
 void PluginHost::mapSlots()
 {
+    const juce::SpinLock::ScopedLockType mapping (slotLock);
     std::vector<bool> used (slots.size(), false);
     for (size_t i = 0; i < steps.size(); ++i)
     {
         const auto& step = *steps[i];
-        if (step.plugin == nullptr)
+        if (step.plugin == nullptr || ! step.saved.automated)
             continue;
         const auto isAudioUnit = step.plugin->getPluginDescription().pluginFormatName == "AudioUnit";
         const auto prefix = steps.size() > 1 ? juce::String (i + 1) + ": " : juce::String();
-        auto index = juce::jmax (0, step.saved.firstSlot);
-        const auto end = juce::jmin (numSlots, index + juce::jmax (0, step.saved.slotCount));
+        std::vector<juce::AudioProcessorParameter*> controls;
         for (auto* parameter : step.plugin->getParameters())
-            if (index < end && parameter->isAutomatable())
+            if (parameter->isAutomatable())
+                controls.push_back (parameter);
+        for (auto& link : step.saved.links)
+            if (static_cast<size_t> (link.control) < controls.size())
             {
-                used[static_cast<size_t> (index)] = true;
-                slots[static_cast<size_t> (index++)]->setTarget (parameter, isAudioUnit, prefix);
+                used[static_cast<size_t> (link.slot)] = true;
+                slots[static_cast<size_t> (link.slot)]->setTarget (controls[static_cast<size_t> (link.control)], isAudioUnit, prefix);
             }
     }
     for (size_t i = 0; i < slots.size(); ++i)
@@ -542,7 +756,7 @@ void PluginHost::timerCallback()
     {
         // Don't wait for a fade that isn't happening because the DAW isn't running audio.
         if (faded || juce::Time::getMillisecondCounter() - fadeStarted > 150)
-            swapInNext();
+            nextOrder.has_value() ? arrangeNow() : swapInNext();
         return;
     }
     if (steps.empty())
@@ -566,6 +780,42 @@ void PluginHost::timerCallback()
 }
 
 //==============================================================================
+/** Runs of "first slot, first control, how many", since most plugins have one or two. */
+juce::String PluginHost::writeLinks (const Links& links)
+{
+    juce::StringArray runs;
+    for (size_t i = 0; i < links.size();)
+    {
+        const auto [slot, control] = links[i];
+        int count = 1;
+        for (++i; i < links.size() && links[i] == Link { slot + count, control + count }; ++i)
+            ++count;
+        runs.add (juce::String (slot) + "," + juce::String (control) + "," + juce::String (count));
+    }
+    return runs.joinIntoString (";");
+}
+
+PluginHost::Links PluginHost::readLinks (const juce::ValueTree& plugin)
+{
+    Links links;
+    const auto add = [&links] (int slot, int control, int count)
+    {
+        for (int i = 0; i < juce::jmin (count, numSlots); ++i)
+            if (juce::isPositiveAndBelow (slot + i, numSlots) && control >= 0)
+                links.push_back ({ slot + i, control + i });
+    };
+    if (! plugin.hasProperty ("links"))
+    {
+        // Older projects have one range for each plugin. From before chains they don't say, and their one plugin has all.
+        add (plugin.getProperty ("firstSlot", 0), 0, plugin.getProperty ("slots", numSlots));
+        return links;
+    }
+    for (auto& run : juce::StringArray::fromTokens (plugin["links"].toString(), ";", {}))
+        if (const auto numbers = juce::StringArray::fromTokens (run, ",", {}); numbers.size() == 3)
+            add (numbers[0].getIntValue(), numbers[1].getIntValue(), numbers[2].getIntValue());
+    return links;
+}
+
 void PluginHost::save (juce::ValueTree& tree) const
 {
     const auto add = [&tree] (const Saved& saved, const juce::MemoryBlock& state, bool bypassed)
@@ -576,8 +826,8 @@ void PluginHost::save (juce::ValueTree& tree) const
         plugin.setProperty ("id", saved.choice.id, nullptr);
         plugin.setProperty ("name", saved.choice.name, nullptr);
         plugin.setProperty ("bypass", bypassed, nullptr);
-        plugin.setProperty ("firstSlot", saved.firstSlot, nullptr);
-        plugin.setProperty ("slots", saved.slotCount, nullptr);
+        plugin.setProperty ("links", writeLinks (saved.links), nullptr);
+        plugin.setProperty ("automated", saved.automated, nullptr);
         plugin.setProperty ("state", state, nullptr);
         tree.appendChild (plugin, nullptr);
     };
@@ -614,8 +864,8 @@ void PluginHost::restore (const juce::ValueTree& tree)
         if (auto* state = plugin["state"].getBinaryData())
             saved.state = *state;
         saved.bypassed = plugin["bypass"];
-        saved.firstSlot = plugin.getProperty ("firstSlot", saved.firstSlot);
-        saved.slotCount = plugin.getProperty ("slots", saved.slotCount);
+        saved.links = readLinks (plugin);
+        saved.automated = plugin.getProperty ("automated", saved.automated);
         wanted.push_back (std::move (saved));
     }
 
@@ -641,6 +891,8 @@ void PluginHost::restoreSaved (std::vector<Saved> wanted)
     requests.clear();
     loading.clear();
     leftOut.clear();
+    nextOrder.reset();
+    justLoaded.reset();
     fading = false;
     targetGain = 1;
 
@@ -665,6 +917,13 @@ bool PluginHost::restoreInPlace (const std::vector<Saved>& wanted)
                       [] (auto& step, auto& saved) { return step->saved.choice == saved.choice; }))
         return false;
 
+    auto slotsMove = false;
+    for (size_t i = 0; i < steps.size(); ++i)
+    {
+        const auto& old = steps[i]->saved;
+        slotsMove = slotsMove || old.links != wanted[i].links || old.automated != wanted[i].automated;
+    }
+
     for (auto* slot : slots)
         slot->listen (false);
     for (size_t i = 0; i < steps.size(); ++i)
@@ -685,6 +944,8 @@ bool PluginHost::restoreInPlace (const std::vector<Saved>& wanted)
     }
     for (auto* slot : slots)
         slot->listen (true);
+    if (slotsMove)
+        owner.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withParameterInfoChanged (true));
     startTimer (100);
     changed();
     return true;
@@ -726,7 +987,7 @@ void PluginHost::restoreNext()
     juce::String problem;
     if (! leftOut.isEmpty())
         problem = "Couldn't load " + leftOut.joinIntoString (", ") + (leftOut.size() == 1 ? ". Its settings are kept." : ". Their settings are kept.");
-    swapIn (std::exchange (restoredSteps, {}), {}, problem);
+    swapIn (std::exchange (restoredSteps, {}), {}, problem, true);
 }
 
 void PluginHost::restored (Plugin plugin, juce::String problem)
@@ -804,7 +1065,8 @@ void PluginHost::setNonRealtime (bool offline)
 
 void PluginHost::applySlots()
 {
-    if (slotsChanged.exchange (false))
+    const juce::SpinLock::ScopedTryLockType mapping (slotLock);
+    if (mapping.isLocked() && slotsChanged.exchange (false))
         for (auto* slot : slots)
             slot->apply();
 }

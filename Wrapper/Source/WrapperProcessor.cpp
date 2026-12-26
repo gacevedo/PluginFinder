@@ -85,6 +85,6 @@ void WrapperProcessor::setStateInformation (const void* data, int size)
         return;
     question = tree["question"].toString();
     bypass = static_cast<bool> (tree["bypass"]);
-    showsResults = ! tree.getChildWithName ("Plugin").isValid();
+    view = tree.getNumChildren() > 1 ? View::chain : tree.getNumChildren() == 1 ? View::plugin : View::ask;
     host.restore (tree);
 }

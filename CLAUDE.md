@@ -11,7 +11,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   the key stored in Keychain.
 - Formats: AU, VST3, CLAP, AAX. Bundle metadata is read from Info.plist and VST3 moduleinfo.json;
   plugin binaries are never loaded during scanning.
-- No sandbox for now (distribution undecided); hardened runtime off; ad-hoc signing.
+- Distribution is a direct download, not the App Store, so no sandbox. For now the hardened runtime is off and signing is
+  ad hoc; the release build needs Developer ID signing, the hardened runtime and notarization (M7).
 
 ## Build
 - The Xcode project is generated: edit `project.yml`, then run `xcodegen generate`. Never edit or
@@ -26,7 +27,7 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   writes `build/ask-report.md`. Compare it before and after changing the knowledge base or prompts.
 - `make wrapper` builds the wrapper plugin (CMake, not in `project.yml`), `make wrapper-install` copies it to
   `~/Library/Audio/Plug-Ins`, and `make wrapper-check Q="vocal chain"` asks the running app with the plugin's code and
-  draws its window to `build/wrapper/window.png` (without the native question field). A question that needs a model is billed when Claude is in use; open the
+  draws its windows to `build/wrapper/window*.png` (without the native question field); with a chain it also clicks through the Chain view. UAD plugins can stop it with an alert of their own: `Q="fabfilter master chain"` avoids most. A question that needs a model is billed when Claude is in use; open the
   app with `--args -askRoute onDevice` to avoid that.
 - Swift 6 with MainActor default isolation. Mark pure model/scanning/search types `nonisolated`
   and keep them free of UI so they can be tested and run off the main actor.
@@ -78,9 +79,12 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   the VST3 registers a `<accelerator` with REAPER's API; an AU can't, and needs REAPER's "Send all keyboard input to plug-in".
   Simulated key presses miss this, since REAPER reads the physical modifier keys (`CGEventSourceFlagsState`). JUCE is pinned and used under the AGPLv3: keep JUCE code
   out of the app, which is Apache 2.0.
+  `WrapperEditor` has three views (`View`): Ask holds suggestions only, Chain (`ChainList`) what is loaded, and a plugin's own window. Never show one as the other.
   `PluginHost` loads the chosen plugins and runs audio through them in order (`Step`). The audio thread only tries `audioLock`; `pluginLock`
-  keeps the plugins alive for the automation slots. The number of slots, their IDs and each step's range of them are saved in
-  projects: never change them, and give a replacement its predecessor's range. Audio Units often insist on a sidechain (four inputs), so size buffers by what the plugin has, not by the track.
+  keeps the plugins alive for the automation slots. The slots' IDs and order and which control each one moves (`Link`) are saved in
+  projects: never change them or have fewer slots (more go at the end with a higher version hint, 999 at most), and give a replacement its predecessor's links. `shareFreeSlots` gives free slots to steps that are short, wherever they are, and never moves one in
+  use. A step whose automation is off (`setAutomated`) keeps its links: its slots are only lent, and it takes them back when turned on, except
+  from a step that had none. Audio Units often insist on a sidechain (four inputs), so size buffers by what the plugin has, not by the track.
   After changing it, run `make wrapper-chain-check` (chains, sidechain, saved projects) and `make wrapper-host-check` with a few plugins (`ID=aufx,Sth3,OekS`; `FORMAT=VST3 ID=<path>`).
 - `Panel/`, `HotKey/`: non-activating floating panel and Carbon global hot key (user-selectable
   shortcut; Carbon accepts combinations other apps already hold, so clashes can't be detected).

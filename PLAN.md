@@ -1,6 +1,6 @@
 # PluginFinder: milestone plan
 
-Menu-bar macOS app (Swift/SwiftUI, Xcode 27, macOS 27, Apple Silicon, no sandbox for now). The app is the engine: it scans plugins, holds the knowledge base and runs the AI. You reach it through a floating panel (a global hotkey over any DAW) and later through a REAPER bridge and a wrapper plugin.
+Menu-bar macOS app (Swift/SwiftUI, Xcode 27, macOS 27, Apple Silicon, no sandbox). The app is the engine: it scans plugins, holds the knowledge base and runs the AI. You reach it through a floating panel (a global hotkey over any DAW) and later through a REAPER bridge and a wrapper plugin.
 
 ## M1: Menu-bar inventory and quick search (no AI yet)
 - Menu-bar app (no Dock icon) with a global hotkey (⌥Space) that opens a floating panel above the DAW
@@ -53,17 +53,19 @@ REAPER is the only DAW bridge. Other DAWs keep "copy name" until the wrapper plu
 ## M6: Wrapper plugin (every DAW) (done December 2026)
 - Thin JUCE plugin (AU/VST3) that asks the app over a Unix socket and never scans or runs the AI itself
 - Hosts the chosen AU/VST3 plugin, or a recipe chain, passing through latency, parameters, state and sidechain
-- Steps: 1. ask from inside the DAW; 2. host one plugin; 3. host chains and sidechain. CLAP and AAX builds wait for user demand (see After release)
+- Steps: 1. ask from inside the DAW; 2. host one plugin; 3. host chains and sidechain; 4. edit a chain by hand. CLAP and AAX builds wait for user demand (see After release)
 - License: JUCE 9 under the AGPLv3, so a built wrapper is AGPLv3 and its source must be offered. The app has no JUCE code and stays Apache 2.0.
 - Step 1 is done: an AU/VST3 effect that asks the app and shows the answer, over a Unix socket. Checked by hand in REAPER and Logic (REAPER took the space bar until the question field became a native one). The Open PluginFinder button is checked by hand in REAPER
 - Step 2 is done: double-click a result to load it (AU or VST3 effects) in the same slot, saved with the project. 128 automation slots map to the plugin's first automatable parameters; replacing a plugin asks first. `make wrapper-host-check` passes for Pro-Q 4, soothe3, Scheps Omni Channel 2, UAD and UADx LA-2, Ozone 12 Vintage Compressor and an Apple unit. Loading, automation, saving and reopening, and replacing while audio plays are checked by hand. So is saving and reopening a Waves plugin's settings, in REAPER and Logic
 - Step 3 is done: "Load chain" (or ⇧↩) loads an Ask chain in signal order, leaving out and naming what doesn't load. A menu picks which step's window shows, each step can be skipped or replaced, and the 128 slots are shared among the steps. The track's sidechain reaches every plugin that takes one, delayed to stay in time. `make wrapper-chain-check` tests this with its own plugins, and `auval` passes. Chains, ⇧↩, automation, reopening a project and a sidechain are checked by hand
-- Known limits: a hosted plugin that crashes or hangs takes its host with it; steps can't be added, removed or reordered, only loaded together, replaced or skipped
+- Step 4 is done: a Chain view, apart from Ask's suggestions, lists what is loaded; each row opens, bypasses, moves or removes its plugin. Choosing a result shows the chain, with "Add here" between the plugins and "Replace" on each. The other plugins keep their settings and automation slots. The "Automation" checkbox on each row turns its automation off, which lends its slots to the plugins that are short, until it is turned on again. Removing a plugin gives its slots away too. Projects save which control each slot moves. There are now 512 automation slots instead of 128; projects saved with 128 keep theirs. `make wrapper-chain-check` tests it, and it is checked by hand
+- Known limits: a hosted plugin that crashes or hangs takes its host with it; there are 512 automation slots for the whole chain, so a very large plugin (Pro-Q 4 has 514 controls) can leave none for one you add until you turn its automation off; which controls get slots follows the plugin's own order
 
 ## M7: Polish and release
 - The panel opens in Ask (a setting can change it back to Search), lists plugins by name while you type, and its shortcut labels can be clicked: built
 - History, favorites, alternatives; recommendation evals with a fixture inventory
-- Notarized build; sandbox / App Store decision
+- Maybe: choose which controls get automation slots, by moving them in the plugin's window or from a searchable list (some plugins don't report moves reliably). Only if chains still run out of slots or the DAW's list feels too long
+- Distribution (decided December 2026): direct download, not the App Store, so no sandbox. Needs a Developer ID signed and notarized build, with the hardened runtime on
 
 ## After release: only if users ask
 - Wrapper as CLAP. JUCE 9.0.7 can't build CLAP by itself, so it needs an add-on

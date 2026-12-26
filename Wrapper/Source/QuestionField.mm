@@ -162,10 +162,12 @@ QuestionField::QuestionField (int maxLength) : native (std::make_unique<Native>(
     native->field.delegate = (id<NSTextFieldDelegate>) native->delegate;
     setView (native->field);
     ReaperKeys::add (native->field);
+    juce::Desktop::getInstance().addGlobalMouseListener (this);
 }
 
 QuestionField::~QuestionField()
 {
+    juce::Desktop::getInstance().removeGlobalMouseListener (this);
     ReaperKeys::remove (native->field);
     native->field.delegate = nil;
     setView (nullptr);
@@ -194,4 +196,20 @@ void QuestionField::setReaperRegister (void* pluginRegister)
         ReaperKeys::pluginRegister = reinterpret_cast<int (*) (const char*, void*)> (pluginRegister);
 }
 
+/** The text editor makes the pointer an I-beam without JUCE knowing, so JUCE wouldn't change it back. Nor can the field
+    count on hearing that the pointer left: the editor can keep the mouse moves over it to itself. */
+void QuestionField::restorePointer (const juce::MouseEvent& e)
+{
+    if (dynamic_cast<QuestionField*> (e.eventComponent) == nullptr && NSCursor.currentCursor == NSCursor.IBeamCursor)
+        juce::Desktop::getInstance().getMainMouseSource().forceMouseCursorUpdate();
+}
+
 void QuestionField::focus() { [native->field.window makeFirstResponder:native->field]; }
+
+void QuestionField::focusAtEnd()
+{
+    focus();
+    native->field.currentEditor.selectedRange = NSMakeRange (native->field.stringValue.length, 0);
+}
+
+bool QuestionField::hasFocus() const { return native->field.currentEditor != nil; }
