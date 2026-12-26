@@ -8,7 +8,7 @@ ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report ask-eval claude-report stop clean release-build dmg release wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
+.PHONY: generate build test run coverage ask-report ask-eval claude-report claude-eval stop clean release-build dmg release wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -54,9 +54,13 @@ ask-report: build
 ask-eval: build
 	$(APP)/Contents/MacOS/PluginFinder --ask-eval $(DERIVED)/ask-eval.md
 
-## claude-report: ask Claude a few questions with the saved API key (costs a few cents, needs Keychain access)
+## claude-report: ask Claude a few questions with the saved API key (costs a few cents, needs Keychain access; MODEL=claude-haiku-5-5 for another model)
 claude-report: build
-	$(APP)/Contents/MacOS/PluginFinder --claude-report $(DERIVED)/claude-report.md
+	$(APP)/Contents/MacOS/PluginFinder --claude-report $(DERIVED)/claude-report.md $(if $(MODEL),-claudeModel $(MODEL))
+
+## claude-eval: grade Claude on the same questions as ask-eval (billed: about $$0.35 on Opus, stops at $$1.50; MODEL=claude-haiku-5-5 for another model)
+claude-eval: build
+	$(APP)/Contents/MacOS/PluginFinder --claude-eval $(DERIVED)/claude-eval.md $(if $(MODEL),-claudeModel $(MODEL))
 
 ## wrapper: build the AU and VST3 plugin (needs cmake; downloads JUCE the first time)
 wrapper:

@@ -32,7 +32,8 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 - `make ask-report` asks the on-device model a fixed set of questions about this machine's plugins and
   writes `build/ask-report.md`. Compare it before and after changing the knowledge base or prompts.
 - `AskEval` holds questions with known good answers about a made-up set of plugins. `make test` grades the code's picks;
-  `make ask-eval` grades the on-device model and writes `build/ask-eval.md`. When one fails, fix the answer, not the
+  `make ask-eval` grades the on-device model and writes `build/ask-eval.md`. `make claude-eval` grades Claude (`ClaudeEval`; `MODEL=claude-haiku-5-5` picks
+  another model) and writes `build/claude-eval.md`: billed, about $0.35 on Opus, so ask first. It asks failures twice more and stops at $1.50. When one fails, fix the answer, not the
   expectation, unless the expectation was wrong. Add a case for every bad answer you fix.
 - `make wrapper` builds the wrapper plugin (CMake, not in `project.yml`), `make wrapper-install` copies it to
   `~/Library/Audio/Plug-Ins`, and `make wrapper-check Q="vocal chain"` asks the running app with the plugin's code and

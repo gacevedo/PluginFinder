@@ -6,7 +6,7 @@ enum Main {
     static func main() {
         #if DEBUG
         if CoverageReport.runFromCommandLine() || AskReport.runFromCommandLine() || AskEval.runFromCommandLine()
-            || ClaudeReport.runFromCommandLine() { return }
+            || ClaudeReport.runFromCommandLine() || ClaudeEval.runFromCommandLine() { return }
         #endif
         PluginFinderApp.main()
     }

@@ -18,25 +18,18 @@ nonisolated enum ClaudeReport {
     static func runFromCommandLine(_ arguments: [String] = CommandLine.arguments) -> Bool {
         guard let flag = arguments.firstIndex(of: "--claude-report") else { return false }
         guard arguments.indices.contains(flag + 1) else {
-            print("Usage: PluginFinder --claude-report <path>")
+            print("Usage: PluginFinder --claude-report <path> [-claudeModel <id>]")
             exit(2)
         }
         let url = URL(fileURLWithPath: arguments[flag + 1])
-        let key: String
-        switch APIKeyStore.claude.lookup() {
-        case .found(let saved): key = saved
-        case .missing:
-            print("No Claude API key is saved. Add one in Settings › Cloud.")
-            exit(1)
-        case .failed(let status):
-            print(ClaudeError.keychain(status).errorDescription ?? "")
-            exit(1)
-        }
+        checkModel()
+        let key = savedKey()
         Task {
-            let report = await markdown(key: key)
+            let counter = ClaudeUsageCounter()
+            let report = await markdown(key: key, counter: counter)
             do {
                 try report.write(to: url, atomically: true, encoding: .utf8)
-                print("Asked Claude \(questions.count) questions. Report: \(url.path)")
+                print("Asked Claude \(questions.count) questions: \(counter.total.description(for: .current)). Report: \(url.path)")
                 exit(0)
             } catch {
                 print("Could not write \(url.path): \(error.localizedDescription)")
@@ -46,7 +39,24 @@ nonisolated enum ClaudeReport {
         dispatchMain()
     }
 
-    private static func markdown(key: String) async -> String {
+    /// Ends the process if `-claudeModel` names no model: a misspelled one would quietly run, and bill, the default.
+    static func checkModel() {
+        guard let name = UserDefaults.standard.string(forKey: ClaudeModel.defaultsKey), ClaudeModel(rawValue: name) == nil else { return }
+        print("Unknown model \(name). Use one of: \(ClaudeModel.allCases.map(\.rawValue).joined(separator: ", "))")
+        exit(2)
+    }
+
+    /// The saved key; without one, says why and ends the process.
+    static func savedKey() -> String {
+        switch APIKeyStore.claude.lookup() {
+        case .found(let saved): return saved
+        case .missing: print("No Claude API key is saved. Add one in Settings › Cloud.")
+        case .failed(let status): print(ClaudeError.keychain(status).errorDescription ?? "")
+        }
+        exit(1)
+    }
+
+    private static func markdown(key: String, counter: ClaudeUsageCounter) async -> String {
         let catalog = PluginCatalog(plugins: PluginScanner().scan().map { PluginClassifier.classify($0, knowledge: .bundled) })
         var lines = ["# Ask with \(ClaudeModel.current.rawValue)"]
         for question in questions {
@@ -55,7 +65,7 @@ nonisolated enum ClaudeReport {
             var firstPick: Duration?
             var answer: [AskSuggestion] = []
             do {
-                for try await suggestions in ClaudeProvider(key: key).answer(question, catalog: catalog) {
+                for try await suggestions in ClaudeProvider(key: key, onUsage: counter.add).answer(question, catalog: catalog) {
                     if firstPick == nil, !suggestions.isEmpty { firstPick = .now - start }
                     answer = suggestions
                 }
