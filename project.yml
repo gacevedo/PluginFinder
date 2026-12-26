@@ -31,6 +31,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gabrielacevedo.pluginfinder
+        # AppIcon.icon opens in Icon Composer. The piece is drawn for it: Apple doesn't allow SF Symbols in app icons.
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         # Debug stays without it: ad hoc signatures have no team, so its debug library and tests couldn't load.
         Release:
