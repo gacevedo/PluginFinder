@@ -57,9 +57,12 @@ nonisolated enum AskEngine {
     struct Plan: Sendable {
         /// Code-picked candidates in the prompt, no tools; nil means the model searches with the tool.
         var directPrompt: String?
+        /// The same for the on-device model, which isn't offered every candidate (`withoutLesserBuiltIns`).
+        var onDevicePrompt: String?
+        var onDeviceRefs: [String] = []
         /// The code-picked candidates' refs, best first, to fill out a short answer.
         var ranked: [String] = []
-        /// Those of `ranked` known for the job asked about (Plugin.goodFor); they lead the answer.
+        /// Those of `ranked` known for most of the jobs asked about (Plugin.goodFor); they lead the answer.
         var known: [String] = []
         var toolPrompt: String
         var constraints: AskResolver.Constraints
@@ -71,10 +74,17 @@ nonisolated enum AskEngine {
         var toolPrompt = request
         // Instruments are left out of the check and the hint: in "1176 for drums" the drums are the material.
         func direct(_ found: [(ref: String, plugin: Plugin)], _ heading: String, category: PluginCategory? = nil) -> Plan {
-            let lines = found.map { PluginCatalog.summaryLine(ref: $0.ref, plugin: $0.plugin) }
-            let prompt = "\(request)\nCandidates (\(heading)):\n" + lines.joined(separator: "\n")
-            return Plan(directPrompt: prompt, ranked: found.map(\.ref),
-                        known: found.filter { hint.asksFor($0.plugin) }.map(\.ref), toolPrompt: toolPrompt,
+            func prompt(_ found: [(ref: String, plugin: Plugin)]) -> String {
+                let lines = found.map { PluginCatalog.summaryLine(ref: $0.ref, plugin: $0.plugin) }
+                return "\(request)\nCandidates (\(heading)):\n" + lines.joined(separator: "\n")
+            }
+            let offered = withoutLesserBuiltIns(found)
+            // "Harsh resonances": a plugin known for both leads, before one known only for resonances.
+            let jobs = found.map { hint.jobs(of: $0.plugin) }
+            let most = max(jobs.max() ?? 0, 1)
+            return Plan(directPrompt: prompt(found), onDevicePrompt: prompt(offered), onDeviceRefs: offered.map(\.ref),
+                        ranked: found.map(\.ref),
+                        known: zip(found, jobs).filter { $0.1 == most }.map(\.0.ref), toolPrompt: toolPrompt,
                         constraints: .init(refs: Set(found.map(\.ref)), category: category))
         }
         guard let category = hint.category, !category.isInstrument else {
@@ -107,6 +117,13 @@ nonisolated enum AskEngine {
             heading += "; for this problem, prefer " + hint.prefer.map(\.displayName).joined(separator: ", ").lowercased()
         }
         return direct(found, heading, category: category)
+    }
+
+    /// The candidates without the Apple units code ranks below another plugin. They can still fill
+    /// out the answer, but the on-device model isn't offered them: it put AUPeakLimiter before Pro-L.
+    static func withoutLesserBuiltIns(_ found: [(ref: String, plugin: Plugin)]) -> [(ref: String, plugin: Plugin)] {
+        guard let best = found.firstIndex(where: { $0.plugin.vendor != "Apple" }) else { return found }
+        return found[..<best] + found[best...].filter { $0.plugin.vendor != "Apple" }
     }
 
     /// "Compressor plugins with vintage character", or what was relaxed when none have it all,
@@ -165,10 +182,10 @@ nonisolated enum AskEngine {
                 let options = GenerationOptions(maximumResponseTokens: 100)
 
                 do {
-                    if let direct = plan.directPrompt {
+                    if let direct = plan.onDevicePrompt {
                         var picks: [AskSuggestion] = []
                         let stream = LanguageModelSession(instructions: directInstructions)
-                            .streamResponse(to: direct, schema: try schema(refs: plan.ranked), options: options)
+                            .streamResponse(to: direct, schema: try schema(refs: plan.onDeviceRefs), options: options)
                         for try await snapshot in stream {
                             // Missing until the model starts the list.
                             let refs = (try? snapshot.content.value([String].self, forProperty: "refs")) ?? []

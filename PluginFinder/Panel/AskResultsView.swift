@@ -14,7 +14,7 @@ struct AskResultsView: View {
     /// Inserts the whole chain; nil when it can't be.
     let insertChain: (() -> Void)?
 
-    private static let examples = ["vocal chain", "fix a muddy vocal", "tame harsh cymbals", "wide chorus for guitar"]
+    private static let examples = ["modern vocal chain", "fix a muddy vocal", "tame harsh cymbals", "wide chorus for guitar"]
 
     var body: some View {
         if nameMatches.isEmpty { answer } else { matchList }
@@ -44,7 +44,7 @@ struct AskResultsView: View {
         ContentUnavailableView {
             Label("Ask in plain language", systemImage: "sparkles")
         } description: {
-            Text("Describe a problem or a goal, then press ↩. Or try one of these:")
+            Text("Describe a problem or a goal and press ↩, or type a plugin's name to find it. Try one of these:")
         } actions: {
             VStack(spacing: 8) {
                 ForEach(Self.examples, id: \.self) { example in

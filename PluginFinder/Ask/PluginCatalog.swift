@@ -91,7 +91,8 @@ nonisolated struct PluginCatalog: Sendable {
         // The problem's preferred character ("muddy" -> clean, linear phase): above name words.
         score += 2 * Set(reading.prefer).intersection(plugin.character).count
         // Known for exactly this ("resonances" -> soothe, "chorus" -> a CE-1, not a flanger).
-        if reading.asksFor(plugin) { score += 5 }
+        let jobs = reading.jobs(of: plugin)
+        if jobs > 0 { score += 4 + jobs }
         for word in reading.words {
             let match = PluginSearch.score(word, plugin)
             // 12+ is a name, hardware, category or character match; below that, tags and formats.

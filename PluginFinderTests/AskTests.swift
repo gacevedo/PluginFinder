@@ -298,6 +298,32 @@ struct AskTests {
         #expect(!AskFallback.interpret("end on a low note").asksFor(focus))
     }
 
+    @Test func pluginsKnownForMoreOfTheJobLead() {
+        var one = plugin("Alpha", "Acme", [.transient])
+        one.goodFor = ["punch"]
+        var both = plugin("Beta", "Acme", [.transient])
+        both.goodFor = ["punch", "over-compressed"]
+        let plan = AskEngine.plan(for: "restore punch to an over-compressed mix", catalog: PluginCatalog(plugins: [one, both]))
+        #expect(plan.ranked == ["p2", "p1"])
+        #expect(plan.known == ["p2"])
+    }
+
+    @Test func theOnDeviceModelIsNotOfferedLesserAppleUnits() {
+        let catalog = PluginCatalog(plugins: [plugin("AUPeakLimiter", "Apple", [.limiter]), plugin("Pro-L 2", "FabFilter", [.limiter])])
+        let plan = AskEngine.plan(for: "limiter", catalog: catalog)
+        #expect(plan.onDeviceRefs == ["p2"])
+        #expect(plan.ranked == ["p2", "p1"]) // still fills out the answer
+        // An Apple unit that fits better stays.
+        let better = PluginCatalog(plugins: [plugin("AUParametricEQ", "Apple", [.eq], [.clean, .digital]), plugin("Old EQ", "Acme", [.eq])])
+        #expect(AskEngine.plan(for: "fix a muddy vocal", catalog: better).onDeviceRefs == ["p1", "p2"])
+    }
+
+    @Test func readsEssAndBleed() {
+        #expect(AskFallback.interpret("too much ess in the vocal").category == .deEsser)
+        #expect(AskFallback.interpret("de-ess a vocal").category == .deEsser)
+        #expect(AskFallback.interpret("stop drum bleed").category == .gate)
+    }
+
     @Test func readsHarmoniesPunchAndLowEnd() {
         #expect(AskFallback.interpret("vocal harmonies").category == .pitch)
         #expect(AskFallback.interpret("tighten the low end").category == .eq)
