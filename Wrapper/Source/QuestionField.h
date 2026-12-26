@@ -13,7 +13,11 @@ public:
     juce::String getText() const;
     void setText (const juce::String&);
     void setPlaceholder (const juce::String&);
+    /** With the text selected, to type another question. */
     void focus();
+    /** With the cursor at the end: the space bar, meant to play, mustn't replace the question. */
+    void focusAtEnd();
+    bool hasFocus() const;
 
     /** REAPER handles many keys before any view sees them. Its API, which only a VST3 can reach, lets the field have
         its editing shortcuts first. Takes REAPER's `plugin_register`; call before creating a field. */
@@ -24,7 +28,12 @@ public:
     /** The up (-1) and down (1) arrows. */
     std::function<void (int)> onArrowKey;
 
+    // For every component, not only this one: see restorePointer().
+    void mouseEnter (const juce::MouseEvent& e) override { restorePointer (e); }
+    void mouseMove (const juce::MouseEvent& e) override { restorePointer (e); }
+
 private:
+    static void restorePointer (const juce::MouseEvent&);
     struct Native;
     std::unique_ptr<Native> native;
 

@@ -63,6 +63,26 @@ struct Audio
     }
 };
 
+/** Clicks the button with this title or text, as VoiceOver would. */
+bool click (juce::Component& parent, const juce::String& name)
+{
+    for (auto* child : parent.getChildren())
+    {
+        if (! child->isVisible())
+            continue;
+        if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->isEnabled()
+            && (button->getTitle() == name || button->getButtonText() == name))
+        {
+            button->triggerClick();
+            pump (400); // it may fade first
+            return true;
+        }
+        if (click (*child, name))
+            return true;
+    }
+    return false;
+}
+
 int testHosting (const PluginChoice& choice)
 {
     constexpr int tested = 512 * 40;
@@ -196,7 +216,8 @@ int testHosting (const PluginChoice& choice)
 }
 
 //==============================================================================
-/** A plugin that is easy to predict: "Late" delays by 100 samples, "Side" adds its sidechain, both times a level. */
+/** A plugin that is easy to predict: "Late" delays by 100 samples, "Side" adds its sidechain, all times a level.
+    "Big" has 400 controls, of which the first is the level. */
 class TestPlugin : public juce::AudioPluginInstance
 {
 public:
@@ -210,6 +231,8 @@ public:
                                                               .withOutput ("Out", juce::AudioChannelSet::stereo())), name (n)
     {
         addHostedParameter (std::make_unique<Level>());
+        for (int i = 1; name == "Big" && i < 400; ++i)
+            addHostedParameter (std::make_unique<Level>());
         if (name == "Late")
             setLatencySamples (lateness);
     }
@@ -281,14 +304,14 @@ private:
     int position = 0;
 };
 
-/** Like VST3 for the host: any path that exists holds both plugins. */
+/** Like VST3 for the host: any path that exists holds all these plugins. */
 class TestFormat : public juce::AudioPluginFormat
 {
 public:
     juce::String getName() const override { return "Test"; }
     void findAllTypesForFile (juce::OwnedArray<juce::PluginDescription>& found, const juce::String& file) override
     {
-        for (auto* name : { "Late", "Side" })
+        for (auto* name : { "Late", "Side", "Big" })
         {
             auto d = std::make_unique<juce::PluginDescription>();
             d->name = name;
@@ -322,9 +345,22 @@ int testChains()
 
     std::cout << "slots" << std::endl;
     using Shares = std::vector<int>;
-    check (PluginHost::shareSlots ({ 500 }) == Shares { 128 } && PluginHost::shareSlots ({ 3 }) == Shares { 128 }, "one plugin has them all");
-    check (PluginHost::shareSlots ({ 500, 8, 500 }) == Shares { 60, 8, 60 }, "a small plugin gets what it needs, large ones the rest");
-    check (PluginHost::shareSlots ({ 10, 20 }) == Shares { 59, 69 }, "spare ones are shared out");
+    check (PluginHost::shareSlots ({ 3 }, 512) == Shares { 3 } && PluginHost::shareSlots ({ 600 }, 512) == Shares { 512 }, "one plugin gets what it needs, or all of them");
+    check (PluginHost::shareSlots ({ 500, 8, 500 }, 512) == Shares { 252, 8, 252 }, "a small plugin gets what it needs, large ones the rest");
+    check (PluginHost::shareSlots ({ 10, 20 }, 0) == Shares { 0, 0 }, "none are left");
+
+    {
+        // Projects find their automation by these, and Audio Units list the lower version hint first.
+        WrapperProcessor processor;
+        const auto& parameters = processor.getParameters();
+        bool same = parameters.size() == PluginHost::numSlots + 1;
+        for (int i = 1; same && i < parameters.size(); ++i)
+        {
+            const auto* slot = dynamic_cast<juce::AudioProcessorParameterWithID*> (parameters[i]);
+            same = slot != nullptr && slot->paramID == "slot" + juce::String (i).paddedLeft ('0', 3) && slot->getVersionHint() == (i <= 128 ? 1 : 2);
+        }
+        check (same, "the first 128 keep their place, and later ones come after them");
+    }
 
     for (int channels : { 2, 1 })
         for (int side : { 0, 1, 2 })
@@ -401,9 +437,8 @@ int testChains()
             check (outputIs (200, 1), "bypassed: the input, delayed");
             processor.bypass = false;
 
-            // The first slot of the third step, after two with one parameter each and a third of the spare ones.
-            const auto shares = PluginHost::shareSlots ({ 1, 1, 1 });
-            auto* third = processor.getParameters()[1 + shares[0] + shares[1]];
+            // After two with one parameter each.
+            auto* third = processor.getParameters()[3];
             check (third->getName (100) == "3: Level" && third->getName (4) == "3: L", "slots name their step: " + third->getName (100));
             third->setValue (0.5f);
             run (processor, 40);
@@ -431,6 +466,157 @@ int testChains()
             load ({ missing }, 1);
             check (host.getNumSteps() == 3 && host.getTitle (1) == "Side" && host.getError().isNotEmpty(), "a failed replacement changes nothing: " + host.getError());
 
+            // Edit the chain by hand: Side, Side, Late, with the last at half level.
+            const auto settle = [&] { for (int i = 0; i < 100; ++i) run (processor, 1, true); };
+            const auto titles = [&] (PluginHost& h)
+            {
+                juce::StringArray names;
+                for (int i = 0; i < h.getNumSteps(); ++i)
+                    names.add (h.getTitle (i));
+                return names.joinIntoString (" ");
+            };
+            const auto stateOf = [] (WrapperProcessor& p) { juce::MemoryBlock block; p.getStateInformation (block); return block; };
+            last = host.getPlugin (2);
+            host.move (2, 0);
+            settle();
+            check (titles (host) == "Late Side Side" && host.getPlugin (0) == last, "moves a step");
+            check (third->getName (100) == "1: Level" && juce::exactlyEqual (third->getValue(), 0.5f), "which keeps its slot and settings");
+            check (host.isBypassed (2) && ! host.isBypassed (1), "and the others whether they are skipped");
+            third->setValue (0.25f);
+            run (processor, 40);
+            check (juce::exactlyEqual (last->getParameters()[0]->getValue(), 0.25f), "automation still reaches it");
+            third->setValue (0.5f);
+
+            host.remove (1);
+            settle();
+            check (titles (host) == "Late Side" && processor.getLatencySamples() == 100 && outputIs (100, 0.5f), "removes a step");
+            check (third->getName (100) == "1: Level" && processor.getParameters()[1]->getName (100) == "Slot 1", "and frees only its slots");
+
+            host.add (request ("Late"), 1);
+            for (int i = 0; i < 400 && host.getLoading().isNotEmpty(); ++i)
+                run (processor, 1, true);
+            run (processor, 40);
+            check (titles (host) == "Late Late Side" && host.getPlugin (0) == last && host.takeLoaded().value_or (PluginHost::Loaded()).step == 1 && host.getError().isEmpty(), "adds a step after another");
+            check (processor.getLatencySamples() == 200 && outputIs (200, 0.5f), "and audio goes through it");
+            int levels = 0;
+            juce::AudioProcessorParameter* added = nullptr;
+            for (int i = 1; i <= PluginHost::numSlots; ++i)
+            {
+                const auto name = processor.getParameters()[i]->getName (100);
+                levels += name.endsWith ("Level") ? 1 : 0;
+                if (name == "2: Level")
+                    added = processor.getParameters()[i];
+            }
+            check (levels == 3 && added != nullptr && third->getName (100) == "1: Level", "with a slot of its own");
+            if (added != nullptr)
+                added->setValue (0.5f);
+            run (processor, 40);
+            check (outputIs (200, 0.25f), "that automates it");
+            {
+                const auto edited = stateOf (processor);
+                WrapperProcessor reopened;
+                prepare (reopened);
+                reopened.setStateInformation (edited.getData(), static_cast<int> (edited.getSize()));
+                run (reopened, 40);
+                check (titles (reopened.host) == "Late Late Side" && outputIs (200, 0.25f) && stateOf (reopened) == edited, "an edited chain comes back with the project");
+                check (reopened.getParameters()[added != nullptr ? added->getParameterIndex() : 1]->getName (100) == "2: Level", "on the same slots");
+            }
+
+            host.add (missing, 0);
+            for (int i = 0; i < 400 && host.getLoading().isNotEmpty(); ++i)
+                run (processor, 1, true);
+            check (titles (host) == "Late Late Side" && host.getError().isNotEmpty(), "a failed addition changes nothing: " + host.getError());
+
+            host.add (request ("Side"), 0);
+            for (int i = 0; i < 400 && host.getLoading().isNotEmpty(); ++i)
+                run (processor, 1, true);
+            check (titles (host) == "Side Late Late Side" && host.getPlugin (1) == last && third->getName (100) == "2: Level", "adds a step before the first");
+
+            host.removeAll();
+            settle();
+            run (processor, 40);
+            check (host.getNumSteps() == 0 && processor.getLatencySamples() == 0 && outputIs (0, 1), "removes everything");
+            check (third->getName (100).startsWith ("Slot ") && ! juce::ValueTree::readFromData (stateOf (processor).getData(), stateOf (processor).getSize()).getChildWithName ("Plugin").isValid(), "and saves an empty project");
+            host.add (request ("Late"), 0);
+            for (int i = 0; i < 400 && host.getLoading().isNotEmpty(); ++i)
+                run (processor, 1, true);
+            check (host.getNumSteps() == 1 && processor.getParameters()[1]->getName (100) == "Level", "then loads again from the first slot");
+
+            // Two that use every slot, and a third that wants one.
+            load ({ request ("Big"), request ("Big") });
+            host.add (request ("Late"), 2);
+            settle();
+            const auto automation = [&] (int step) { const auto a = host.getAutomation (step); return std::pair { a.slots, a.controls }; };
+            using Of = std::pair<int, int>;
+            const auto nameOf = [&] (WrapperProcessor& p, int slot) { return p.getParameters()[slot]->getName (100); };
+            check (automation (0) == Of { 256, 400 } && automation (2) == Of { 0, 1 } && host.getError().contains ("turn off automation"), "no slots are left: " + host.getError());
+            check (! host.setAutomated (2, true) && automation (2) == Of { 0, 1 }, "so it can't be automated: " + host.getError());
+            const auto full = stateOf (processor);
+            // Slot 1 + n is the first plugin's control n, slot 257 + n the second's.
+            check (host.setAutomated (0, false) && automation (0) == Of { 0, 400 } && automation (1) == Of { 400, 400 } && automation (2) == Of { 1, 1 }, "its slots go to the plugins that are short: " + host.getError());
+            check (nameOf (processor, 1) == "Slot 1" && nameOf (processor, 257) == "2: Level" && nameOf (processor, 256) == "3: Level" && nameOf (processor, 255).startsWith ("2: "), "its last ones first, and no others move");
+            processor.getParameters()[1]->setValue (0.5f);
+            run (processor, 40);
+            check (outputIs (100, 1), "and the DAW no longer moves it");
+            processor.getParameters()[256]->setValue (0.5f);
+            run (processor, 40);
+            check (outputIs (100, 0.5f), "but moves the one that got a slot");
+            const auto freed = stateOf (processor);
+            {
+                WrapperProcessor reopened;
+                prepare (reopened);
+                reopened.setStateInformation (freed.getData(), static_cast<int> (freed.getSize()));
+                run (reopened, 40);
+                check (reopened.host.getAutomation (0).slots == 0 && reopened.host.getAutomation (1).slots == 400 && nameOf (reopened, 256) == "3: Level" && stateOf (reopened) == freed, "it comes back with the project");
+                check (reopened.host.setAutomated (0, true) && reopened.host.getAutomation (0).slots == 255 && reopened.host.getAutomation (1).slots == 256, "which still knows what was lent");
+            }
+            check (host.setAutomated (0, true) && automation (0) == Of { 255, 400 } && automation (1) == Of { 256, 400 } && automation (2) == Of { 1, 1 }, "on again, it takes back what was lent: " + host.getError());
+            check (nameOf (processor, 1) == "1: Level" && nameOf (processor, 257) == "2: Level" && nameOf (processor, 256) == "3: Level", "but not a plugin's only one");
+            const auto before = stateOf (processor);
+            host.setAutomated (0, false);
+            host.setAutomated (1, false);
+            check (host.setAutomated (0, true) && host.setAutomated (1, true) && stateOf (processor) == before, "in any order, each gets its own back");
+            host.setAutomated (0, false);
+            const auto secondLevel = nameOf (processor, 257);
+            host.remove (0);
+            settle();
+            check (automation (0) == Of { 400, 400 } && nameOf (processor, 257) == "1: Level" && secondLevel == "2: Level", "a removed plugin's are kept by who has them");
+            load ({ request ("Big"), request ("Big") });
+            host.remove (0);
+            settle();
+            check (automation (0) == Of { 400, 400 } && nameOf (processor, 257) == "Level" && host.getError().contains ("Big (144)"), "removing one gives its slots to one that is short: " + host.getError());
+            processor.setStateInformation (freed.getData(), static_cast<int> (freed.getSize()));
+            run (processor, 40);
+            host.setAutomated (0, true);
+            auto* kept = host.getPlugin (0);
+            processor.setStateInformation (freed.getData(), static_cast<int> (freed.getSize()));
+            check (host.getPlugin (0) == kept && automation (0) == Of { 0, 400 } && nameOf (processor, 1) == "Slot 1", "undo brings it back");
+            load ({ request ("Side") }, 0);
+            check (automation (0) == Of { 0, 1 } && nameOf (processor, 1) == "Slot 1", "a replacement stays off");
+            check (host.setAutomated (0, true) && automation (0) == Of { 1, 1 } && nameOf (processor, 1) == "1: Level", "until it is turned on");
+
+            // A chain saved when there were 128 slots: two that shared them all.
+            load ({ request ("Big"), request ("Big") });
+            auto smaller = juce::ValueTree::readFromData (stateOf (processor).getData(), stateOf (processor).getSize());
+            for (int i = 0, step = 0; i < smaller.getNumChildren(); ++i)
+                if (auto child = smaller.getChild (i); child.hasType ("Plugin"))
+                    {
+                    child.removeProperty ("links", nullptr);
+                    child.setProperty ("firstSlot", 64 * step++, nullptr).setProperty ("slots", 64, nullptr);
+                }
+            juce::MemoryBlock from128;
+            { juce::MemoryOutputStream stream (from128, false); smaller.writeToStream (stream); }
+            {
+                WrapperProcessor reopened;
+                prepare (reopened);
+                reopened.setStateInformation (from128.getData(), static_cast<int> (from128.getSize()));
+                run (reopened, 40);
+                check (nameOf (reopened, 64).startsWith ("1: ") && nameOf (reopened, 65) == "2: Level" && nameOf (reopened, 129) == "Slot 129",
+                       "a chain from when there were 128 slots keeps its own");
+                check (reopened.host.setAutomated (1, false) && reopened.host.setAutomated (1, true) && reopened.host.getAutomation (1).slots > 64 && nameOf (reopened, 64).startsWith ("1: ") && nameOf (reopened, 65) == "2: Level",
+                       "and can have more, without moving those");
+            }
+
             // One step is no longer installed.
             auto tree = juce::ValueTree::readFromData (state.getData(), state.getSize());
             tree.getChild (0).setProperty ("id", "/nowhere", nullptr);
@@ -445,7 +631,7 @@ int testChains()
             // A project saved before chains: one plugin that doesn't say which slots it has.
             while (tree.getNumChildren() > 1)
                 tree.removeChild (0, nullptr);
-            for (auto* property : { "bypass", "firstSlot", "slots" })
+            for (auto* property : { "bypass", "links", "automated" })
                 tree.getChild (0).removeProperty (property, nullptr);
             juce::MemoryBlock old;
             { juce::MemoryOutputStream stream (old, false); tree.writeToStream (stream); }
@@ -544,12 +730,68 @@ int main (int argc, char* argv[])
         std::cout << "loaded: " << titles.joinIntoString (" > ") << " " << processor.host.getError() << " window "
                   << editor->getWidth() << "x" << editor->getHeight() << std::endl;
         draw ("-loaded");
-        processor.showsResults = true;
-        editor.reset();
-        editor.reset (processor.createEditor());
-        dynamic_cast<WrapperEditor&> (*editor).choose (1);
+        window.showView (WrapperEditor::View::plugin);
         pump (100);
-        draw ("-replace");
+        draw ("-plugin");
+        window.showView (WrapperEditor::View::ask);
+        window.choose (1);
+        pump (100);
+        const auto count = processor.host.getNumSteps();
+        if (count > 2)
+        {
+            window.setSize (380, 420);
+            const auto second = processor.host.getTitle (1), third = processor.host.getTitle (2);
+            draw ("-place");
+            ok = click (window, "Cancel") && processor.view == WrapperEditor::View::ask && ok;
+            window.chooseChain();
+            pump (100);
+            draw ("-replace-all");
+            ok = click (window, "Cancel") && processor.host.getNumSteps() == count && ok;
+            window.choose (0);
+            ok = click (window, "Add after " + second) && ok;
+            for (int i = 0; i < 200 && processor.host.getLoading().isNotEmpty(); ++i)
+                pump (50);
+            ok = processor.host.getNumSteps() == count + 1 && processor.host.getTitle (2) == state.items[0].name && processor.step == 2
+                 && processor.view == (processor.host.getError().isEmpty() ? WrapperEditor::View::plugin : WrapperEditor::View::chain) && ok;
+            std::cout << "added: " << processor.host.getTitle (2) << " " << processor.host.getError() << std::endl;
+            draw ("-added");
+            ok = click (window, "Chain") && processor.host.remove (2) && ok;
+            pump (400);
+            ok = click (window, "Chain") && click (window, "Move " + third + " earlier") && processor.host.getTitle (1) == third && ok;
+            ok = click (window, "Bypass " + third) && processor.host.isBypassed (1) && ok;
+            const auto slots = processor.host.getAutomation (1).slots;
+            ok = slots > 0 && click (window, "Automate " + third) && processor.host.getAutomation (1).slots == 0 && ok;
+            draw ("-automation-off");
+            ok = click (window, "Automate " + third) && processor.host.getAutomation (1).slots >= slots && ok;
+            ok = click (window, "Remove " + second) && processor.host.getNumSteps() == count && ok;
+            draw ("-remove");
+            ok = click (window, "Remove") && processor.host.getNumSteps() == count - 1 && ok;
+            draw ("-removed");
+            ok = click (window, "Remove all") && processor.host.getNumSteps() == count - 1 && ok;
+            draw ("-remove-all");
+
+            // Return must work whenever Ask is back. Only a real window has a keyboard focus.
+            window.addToDesktop (0);
+            window.setVisible (true);
+            QuestionField* field = nullptr;
+            for (auto* child : window.getChildren())
+                if (auto* found = dynamic_cast<QuestionField*> (child))
+                    field = found;
+            const auto focused = [&] (const juce::String& when)
+            {
+                if (! field->hasFocus())
+                    std::cout << "the question field has no focus after " << when << std::endl;
+                return field->hasFocus();
+            };
+            ok = click (window, "Ask") && focused ("the Ask tab") && ok;
+            window.choose (0);
+            ok = click (window, "Cancel") && focused ("Cancel") && ok;
+            ok = click (window, "Chain") && ! field->hasFocus() && click (window, "Remove all") && ok;
+            ok = click (window, "Remove all") && processor.host.getNumSteps() == 0 && focused ("Remove all") && ok;
+            window.removeFromDesktop();
+            draw ("-empty");
+            std::cout << "editing by hand: " << (ok ? "ok" : "FAILED") << std::endl;
+        }
     }
 
     // Emptying the field forgets the answer, even one still on its way. Only with a chain, which asks no model.

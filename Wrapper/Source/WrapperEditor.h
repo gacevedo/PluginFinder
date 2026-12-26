@@ -1,10 +1,12 @@
 #pragma once
 
 #include <juce_audio_utils/juce_audio_utils.h>
+#include "ChainList.h"
 #include "QuestionField.h"
 #include "WrapperProcessor.h"
 
-/** The question field and the app's answer, or a loaded plugin's own window under a slim bar. */
+/** One of three views: Ask (the question field and the app's answer), Chain (what is loaded) or a loaded plugin's own
+    window. The bar above them shows once something is loaded, and is the same in all three. */
 class WrapperEditor : public juce::AudioProcessorEditor,
                       private juce::ChangeListener,
                       private PluginHost::Listener,
@@ -17,10 +19,14 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    /** Loads a result, asking first when that replaces a plugin. */
+    /** Loads a result, asking where it goes when something is loaded. */
     void choose (int index);
     /** Loads the whole answer, when it is a chain. */
     void chooseChain();
+    using View = WrapperProcessor::View;
+    void showView (View);
+    /** Ask, ready for Return: hiding the field took its focus. */
+    void backToAsk();
 
 private:
     /** The answer's rows, as tall as their text needs. */
@@ -52,19 +58,27 @@ private:
     void componentMovedOrResized (juce::Component&, bool moved, bool resized) override;
 
     void refresh();
-    /** Switches between the results and the plugin's window, and sizes ours to match. */
-    void showView (bool results);
+    /** The view asked for, or the nearest one there is something to show in. */
+    View getView() const;
     void closePluginWindow();
-    bool showsPlugin() const { return pluginWindow != nullptr; }
+    void openStep (int);
+    void toggleBypass();
     void askOrStop();
     void returnPressed (bool shift);
     void questionChanged();
     void openApp();
-    /** Loads it, or asks first when that replaces something. */
+    /** Loads it, or when something is loaded, asks in the Chain view where it goes. */
     void offer (juce::String name, std::vector<PluginHost::Request>, bool isChain);
-    void replace (bool everything);
+    /** The place chosen for the plugin in `replacement`. */
+    void replace (int step);
+    void insert (int position);
+    void loadChain();
     int getBarHeight() const;
-    void updateSteps();
+    void refreshAsk (View);
+    void refreshChain (View);
+    void refreshBar (View);
+    void layOutAsk (juce::Rectangle<int>);
+    void layOutChain (juce::Rectangle<int>);
 
     WrapperProcessor& wrapper;
     QuestionField field { 1000 }; // WrapperProtocol.maxQuestionLength
@@ -73,17 +87,19 @@ private:
     juce::Viewport viewport;
     Results results;
 
-    // The bar, shown once a plugin is chosen
-    juce::TextButton viewButton;
-    juce::Label pluginName;
-    juce::ToggleButton bypassButton { "Bypass" };
-    juce::ButtonParameterAttachment bypassAttachment;
-
-    // Its second row, for a chain: which step's window shows
+    // The bar
+    juce::TextButton askTab { "Ask" }, chainTab { "Chain" }, bypassButton { "Bypass" };
     juce::ComboBox stepMenu;
-    juce::ToggleButton stepBypassButton { "Skip step" };
+    juce::Label pluginName; // instead of the menu when there is only one
+    juce::ParameterAttachment bypassAttachment;
 
-    // Replacing a plugin asks first
+    // The chain
+    ChainList chain;
+    juce::Viewport chainViewport;
+    juce::TextButton addPluginButton { "Add plugin" }, removeAllButton { "Remove all" }, cancelButton { "Cancel" };
+    bool asksToRemoveAll = false;
+
+    // Waiting for a place in the chain, or for a yes to replace all of it
     struct Replacement
     {
         juce::String name;
@@ -91,10 +107,11 @@ private:
         bool isChain = false;
     };
     std::optional<Replacement> replacement;
-    juce::TextButton replaceButton { "Replace" }, replaceAllButton { "Replace chain" }, keepButton { "Cancel" };
+    juce::TextButton replaceAllButton { "Replace all" };
     juce::TextButton chainButton { "Load chain" };
 
     std::unique_ptr<juce::AudioProcessorEditor> pluginWindow;
+    juce::TooltipWindow tooltips { this };
     bool resizing = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WrapperEditor)

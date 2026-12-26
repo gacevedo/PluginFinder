@@ -18,8 +18,9 @@ public:
 
     // What the window shows; message thread only. The question is saved with the project.
     juce::String question;
-    bool showsResults = true;
-    /** The step of the chain whose window shows. */
+    enum class View { ask, chain, plugin };
+    View view = View::ask;
+    /** The step whose window shows, or showed last. */
     int step = 0;
     juce::Point<int> resultsSize { 480, 420 };
 

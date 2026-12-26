@@ -14,6 +14,7 @@ FetchContent_MakeAvailable(JUCE)
 set(WRAPPER_SOURCES
     Source/AppConnection.cpp
     Source/AppLauncher.mm
+    Source/ChainList.cpp
     Source/PluginHost.cpp
     Source/QuestionField.mm
     Source/WrapperEditor.cpp
