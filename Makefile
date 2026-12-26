@@ -8,7 +8,7 @@ ARTEFACTS := $(WRAPPER)/PluginFinderWrapper_artefacts/Release
 PLUGINS := $(HOME)/Library/Audio/Plug-Ins
 XCODEBUILD := xcodebuild -project $(PROJECT) -scheme $(SCHEME) -destination 'platform=macOS' -derivedDataPath $(DERIVED)
 
-.PHONY: generate build test run coverage ask-report ask-eval claude-report stop clean release-build wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
+.PHONY: generate build test run coverage ask-report ask-eval claude-report stop clean release-build dmg release wrapper wrapper-install wrapper-check wrapper-host-check wrapper-chain-check
 
 ## generate: regenerate the Xcode project from project.yml
 generate:
@@ -24,6 +24,15 @@ release-build: generate wrapper
 	codesign --verify --strict --deep $(RELEASE_APP)
 	codesign -dv $(RELEASE_APP) 2>&1 | grep -q 'flags=.*runtime' || { echo "The hardened runtime is off"; exit 1; }
 	! codesign -d --entitlements - $(RELEASE_APP) 2>/dev/null | grep -q get-task-allow
+
+## dmg: build the Release app and package it as build/PluginFinder-<version>.dmg, to try it out
+dmg: release-build
+	Release/package.sh
+
+## release: the same, for others to download: only from a commit whose version tag is on GitHub
+release:
+	Release/check-source.sh
+	$(MAKE) dmg
 
 ## test: run the unit tests
 test: generate

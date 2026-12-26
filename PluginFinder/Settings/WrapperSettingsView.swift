@@ -9,7 +9,16 @@ struct WrapperSettingsView: View {
     @State private var errorMessage: String?
     @State private var confirmsRemoval = false
 
-    private static let source = URL(string: "https://github.com/gacevedo/PluginFinder/tree/main/Wrapper")!
+    /// The source of the plugin in this build. `make release` checks that the version's tag is on GitHub.
+    private static let source: URL = {
+        #if DEBUG
+        let ref = "main"
+        #else
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let ref = version.map { "v\($0)" } ?? "main"
+        #endif
+        return URL(string: "https://github.com/gacevedo/PluginFinder/tree/\(ref)/Wrapper")!
+    }()
 
     var body: some View {
         Form {

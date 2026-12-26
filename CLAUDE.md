@@ -22,6 +22,9 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   Both regenerate the project first. Underlying test command: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
 - `make release-build` builds the Release app and checks that it has the hardened runtime and no debug entitlement. It
   builds the wrapper plugin first and puts it inside the app; Debug builds include it once `make wrapper` has run.
+- `make dmg` packages that build as `build/PluginFinder-<version>.dmg`. `make release` does the same, but stops unless the tree is
+  clean and the version's tag (`v0.1.0`) is on GitHub at this commit: the wrapper is AGPLv3, so its exact source must be public.
+  `Release/` has the scripts and the DMG's instructions; keep those the same as the README's.
 - `make coverage` scans this machine and writes `build/coverage.md`: every plugin, where its category
   came from, and which have no knowledge-base entry (Debug builds only).
 - `make claude-report` asks Claude a few fixed questions with the key saved in the Keychain and writes

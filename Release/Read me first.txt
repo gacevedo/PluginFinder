@@ -1,0 +1,37 @@
+PluginFinder @VERSION@
+Needs macOS 26 or later on a Mac with Apple Silicon.
+
+
+INSTALL
+
+1. Drag PluginFinder into the Applications folder.
+2. Open it from Applications. macOS says it can't check the app and won't open it: click Done.
+3. Open System Settings > Privacy & Security, scroll down to the message about PluginFinder and click Open Anyway.
+   Confirm with your password. You only do this once per version.
+
+PluginFinder then runs in the menu bar. Press Option-Space in any app to open it.
+
+macOS asks for this because the app isn't notarized: that needs a paid Apple Developer membership. If you prefer
+Terminal, this command does the same as steps 2 and 3:
+
+    xattr -dr com.apple.quarantine /Applications/PluginFinder.app
+
+After an update, macOS may ask again whether PluginFinder can use the Claude key you saved.
+
+
+IN YOUR DAW (OPTIONAL)
+
+The app includes a plugin that lets you ask from inside a DAW. Install it in PluginFinder's Settings > DAW Plugin.
+In REAPER you don't need it to insert plugins.
+
+
+LICENSES AND SOURCE CODE
+
+The app is under the Apache License 2.0. The DAW plugin inside it is built with JUCE and is covered by the
+GNU AGPLv3. Both texts are in the Licenses folder, with those of the other code the plugin uses.
+
+The exact source of this version, with build instructions:
+https://github.com/gacevedo/PluginFinder/tree/v@VERSION@
+
+The source of JUCE, at the commit this version uses:
+https://github.com/juce-framework/JUCE/tree/@JUCE_COMMIT@
