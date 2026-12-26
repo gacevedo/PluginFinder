@@ -1,18 +1,31 @@
 import ServiceManagement
 import SwiftUI
 
+nonisolated enum SettingsTab: String {
+    case general, cloud, plugin
+
+    static let defaultsKey = "settingsTab"
+
+    /// The Settings window shows this tab, now or when it opens.
+    func select() { UserDefaults.standard.set(rawValue, forKey: Self.defaultsKey) }
+}
+
 /// The Settings window (⌘,). Add a tab per area as settings grow, e.g. format filters.
 struct SettingsView: View {
     let hotKeys: HotKeyManager
     let launchAtLogin: LaunchAtLogin
+    @AppStorage(SettingsTab.defaultsKey) private var tab = SettingsTab.general
 
     var body: some View {
-        TabView {
-            Tab("General", systemImage: "gearshape") {
+        TabView(selection: $tab) {
+            Tab("General", systemImage: "gearshape", value: SettingsTab.general) {
                 GeneralSettingsView(hotKeys: hotKeys, launchAtLogin: launchAtLogin)
             }
-            Tab("Cloud", systemImage: "cloud") {
+            Tab("Cloud", systemImage: "cloud", value: SettingsTab.cloud) {
                 CloudSettingsView()
+            }
+            Tab("DAW Plugin", systemImage: "puzzlepiece.extension", value: SettingsTab.plugin) {
+                WrapperSettingsView()
             }
         }
         .frame(width: 460)

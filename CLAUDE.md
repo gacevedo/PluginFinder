@@ -11,14 +11,20 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
   the key stored in Keychain.
 - Formats: AU, VST3, CLAP, AAX. Bundle metadata is read from Info.plist and VST3 moduleinfo.json;
   plugin binaries are never loaded during scanning.
-- Distribution is a direct download, not the App Store, so no sandbox. For now the hardened runtime is off and signing is
-  ad hoc; the release build needs Developer ID signing, the hardened runtime and notarization (M7).
+- Distribution is a direct download, not the App Store, so no sandbox. Signing is ad hoc: there is no
+  Apple Developer membership, so no notarization. Release builds have the hardened runtime; Debug builds can't (their
+  debug library has no team to match).
 
 ## Build
 - The Xcode project is generated: edit `project.yml`, then run `xcodegen generate`. Never edit or
   commit `PluginFinder.xcodeproj`.
 - `make test` runs the tests; `make run` builds, quits any running copy and launches the app.
   Both regenerate the project first. Underlying test command: `xcodebuild -project PluginFinder.xcodeproj -scheme PluginFinder -destination 'platform=macOS' -derivedDataPath build test`
+- `make release-build` builds the Release app and checks that it has the hardened runtime and no debug entitlement. It
+  builds the wrapper plugin first and puts it inside the app; Debug builds include it once `make wrapper` has run.
+- `make dmg` packages that build as `build/PluginFinder-<version>.dmg`. `make release` does the same, but stops unless the tree is
+  clean and the version's tag (`v0.1.0`) is on GitHub at this commit: the wrapper is AGPLv3, so its exact source must be public.
+  `Release/` has the scripts and the DMG's instructions; keep those the same as the README's.
 - `make coverage` scans this machine and writes `build/coverage.md`: every plugin, where its category
   came from, and which have no knowledge-base entry (Debug builds only).
 - `make claude-report` asks Claude a few fixed questions with the key saved in the Keychain and writes
@@ -81,6 +87,9 @@ vintage color"), preferring plugins already installed. The roadmap is in PLAN.md
 - `Wrapper/` (in the app): `WrapperServer` answers wrapper plugins over a Unix socket in Application Support, one
   `AskModel` per connection, one JSON object per line (`WrapperMessage`). A breaking change to the messages needs a new
   `WrapperProtocol.version` and the same change in the plugin. Scans leave the wrapper out by its name and vendor.
+  `WrapperInstaller` (Settings › DAW Plugin) copies the wrapper from the app's `PlugIns` folder to the user's plug-in folders and
+  clears its quarantine mark. It only touches bundles with the wrapper's identifier.
+  `WrapperTip` is the panel's note about it, shown only when REAPER isn't installed.
 - `Wrapper/` (top level): the JUCE plugin. `AppConnection` is its end of the socket, on its own thread and only once a
   window opens, since hosts create plugins just to scan them. Text fields must be native (`QuestionField`): REAPER
   takes the space bar from a JUCE `TextEditor`. It also takes ⌘ shortcuts before any view sees them (⌘X cuts the plugin), so

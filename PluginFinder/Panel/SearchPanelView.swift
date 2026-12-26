@@ -5,6 +5,7 @@ struct SearchPanelView: View {
     let store: PluginStore
     @Bindable var state: PanelState
     let close: () -> Void
+    @Environment(\.openSettings) private var openSettings
 
     /// Plugins named by the text in Ask, before it is asked.
     private var matches: [Plugin] { state.nameMatches(in: store.plugins) }
@@ -28,6 +29,10 @@ struct SearchPanelView: View {
                                insertChain: state.insertableChain.map { chain in { insert(chain) } })
             }
             insertionStatus
+            if state.showsWrapperTip {
+                Divider()
+                WrapperTipView(openSettings: showWrapperSettings, dismiss: { state.dismissWrapperTip() })
+            }
             Divider()
             footer(results, matches)
         }
@@ -286,6 +291,13 @@ struct SearchPanelView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(plugin.name, forType: .string)
         close()
+    }
+
+    private func showWrapperSettings() {
+        close()
+        SettingsTab.plugin.select()
+        NSApp.activate() // or the window opens behind the front app
+        openSettings()
     }
 
     private func reveal(_ plugin: Plugin) {

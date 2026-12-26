@@ -76,15 +76,34 @@ With Claude, each question is sent to Anthropic with the plugins picked for it: 
 character, modeled hardware and your tags. If no plugins match the question's keywords, your installed
 plugin list is sent instead. Chains and alternatives are worked out on your Mac and send nothing.
 
+## Installing
+
+1. Download the DMG from [Releases](https://github.com/gacevedo/PluginFinder/releases), open it and drag PluginFinder
+   into the Applications folder.
+2. Open it from Applications. macOS says it can't check the app and won't open it: click **Done**.
+3. In **System Settings › Privacy & Security**, scroll down to the message about PluginFinder and click **Open Anyway**.
+   Confirm with your password. You only do this once per version.
+
+macOS asks for this because the app isn't notarized, which needs a paid Apple Developer membership. If you prefer Terminal,
+this does the same as steps 2 and 3:
+
+```sh
+xattr -dr com.apple.quarantine /Applications/PluginFinder.app
+```
+
+After an update, macOS may ask again whether PluginFinder can use your saved Claude key.
+
+To ask from inside a DAW, install the optional plugin in **Settings › DAW Plugin**.
+
 ## Status
 
-Early development, with no packaged release yet: build it from source. See [PLAN.md](PLAN.md) for the roadmap.
+Early development. See [PLAN.md](PLAN.md) for the roadmap.
 
 ## Requirements
 
 - macOS 26 or later, Apple Silicon
 - Apple Intelligence turned on, for on-device answers
-- Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`), to build
+- To build it yourself: Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`)
 
 ## Building
 
@@ -93,8 +112,12 @@ make run    # build, quit any running copy and launch the app
 make test   # run the tests
 ```
 
-To ask from inside a DAW, build the plugin too: `make wrapper-install` (needs `brew install cmake`). It is an
+To ask from inside a DAW, build the plugin too: `make wrapper-install` (needs `brew install cmake`). An app
+built after `make wrapper` can also install, update and remove it in **Settings › DAW Plugin**. It is an
 early version: double-click a result to load that plugin in the same slot, or load a whole chain. See [Wrapper/README.md](Wrapper/README.md), also for its license.
+
+`make dmg` packages the app and the plugin as `build/PluginFinder-<version>.dmg`. `make release` does the same for a DMG
+that others will download: it stops unless the commit is tagged with its version and the tag is on GitHub.
 
 The Xcode project is generated from `project.yml`. To work in Xcode, run `make generate`, then open
 `PluginFinder.xcodeproj`.
@@ -110,4 +133,5 @@ on your Mac:
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Licensed under the [Apache License 2.0](LICENSE). The built DAW plugin, which the packaged app includes, is covered by the
+[AGPLv3](Wrapper/LICENSE-AGPL-3.0.txt) because it uses JUCE: see [Wrapper/README.md](Wrapper/README.md#license).
