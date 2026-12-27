@@ -180,6 +180,23 @@ struct AskTests {
         #expect(AskEngine.plan(for: "anything by soundtoys", catalog: catalog).constraints.refs == ["p4"])
     }
 
+    @MainActor @Test func aMakersNameListsEverythingByThatMaker() {
+        let names = ["Pro-C 3", "Pro-DS", "Pro-L 2", "Pro-MB", "Pro-Q 4", "Pro-R 2", "Timeless 3"]
+        let plugins = names.map { plugin($0, "FabFilter", [.eq]) } + library.filter { $0.vendor != "FabFilter" }
+            + [plugin("Tape One", "Warm Audio", [.saturation], [.warm])]
+        let ask = AskModel(lookUpKey: { Issue.record("read the key"); return .missing })
+        for question in ["Fabfilter", " FabFilter ", "fabf"] {
+            ask.ask(question, plugins: plugins)
+            #expect(ask.phase == .done)
+            #expect(ask.suggestions.map(\.plugin.name) == names, "\(question)")
+        }
+        // Anything more than a maker's name is still a question to rank.
+        let catalog = PluginCatalog(plugins: plugins)
+        for question in ["fabfilter eq", "warm", "1176", "anything by fabfilter"] {
+            #expect(catalog.byMaker(question, reading: AskFallback.interpret(question)) == nil, "\(question)")
+        }
+    }
+
     @Test func characterOnlyQuestionsGetPluginsWithThatCharacter() {
         let plan = AskEngine.plan(for: "something aggressive", catalog: catalog)
         #expect(plan.directPrompt?.contains("Candidates (plugins with aggressive character):") == true)

@@ -124,6 +124,12 @@ final class AskModel {
             return
         }
         found = AskSettings.suggestsNotInstalled ? NotInstalled.suggestions(for: reading, installed: plugins) : []
+        if let plugins = catalog.byMaker(question, reading: reading) {
+            // Nothing to rank, so no model, which would pick only some.
+            suggestions = plugins.map { AskSuggestion(plugin: $0) }
+            phase = .done
+            return
+        }
         guard catalog.recognizes(reading) else {
             // "Crystalline": nothing installed, but a product we know.
             if !found.isEmpty { phase = .done; return }

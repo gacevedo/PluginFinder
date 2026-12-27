@@ -147,6 +147,18 @@ nonisolated struct PluginCatalog: Sendable {
             .map { (Self.ref(for: $0.index), plugins[$0.index]) }
     }
 
+    /// Everything by a maker, when the question is only its name or how that starts ("fabfilter",
+    /// "native"); nil otherwise. Never cut short: a plugin left out here seems not to be installed.
+    /// The best `AskEngine.resultCount` that match in another way ("brainworx" in a UAD name) stay too.
+    func byMaker(_ question: String, reading: AskInterpretation) -> [Plugin]? {
+        let key = question.matchKey
+        guard key.count >= 3, reading.isEmpty else { return nil }
+        func isByMaker(_ plugin: Plugin) -> Bool { plugin.vendor?.matchKey.hasPrefix(key) ?? false }
+        let named = namedMatches(for: reading, limit: .max).map(\.plugin)
+        guard named.contains(where: isByMaker) else { return nil }
+        return named.enumerated().filter { $0.offset < AskEngine.resultCount || isByMaker($0.element) }.map(\.element)
+    }
+
     /// The question's words that could name a product: not category or character words.
     static func nameableWords(_ reading: AskInterpretation) -> [String] {
         reading.words.filter { word in
