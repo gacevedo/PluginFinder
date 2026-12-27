@@ -95,6 +95,9 @@ After an update, macOS may ask again whether PluginFinder can use your saved Cla
 
 To ask from inside a DAW, install the optional plugin in **Settings › DAW Plugin**.
 
+If you use Universal Audio LUNA, there is also a
+[PluginFinder add-on for LUNA](https://universe.uaudio.com/discover/gh_com.gabrielacevedo.pluginfinder.luna).
+
 ## Status
 
 The first public release, 0.1.0, is out, and everything on the original roadmap is built. It has been tested mostly on one
